@@ -54,11 +54,12 @@ Los cinco aventureros juntos son "el grupo" (escena de la fogata y la tortuga, e
 | 14 | El colgante | Flashback del rōnin: de niño en un patio de Kioto lleno de cerezos, su madre en kimono le canta y le regala un colgante azul en forma de rombo; en el presente el colgante brilla en su mano | «Recordar es fácil para el que tiene memoria, olvidar es difícil para el que tiene corazón» — Gabriel García Márquez |
 | 15 | El reino (1.ª parte) | Castillo japonés en la montaña (según una pintura de referencia del autor) atacado por orcos azules; el grupo los vence; el jefe orco (cinta roja) rapta a la princesa del kimono rosa, le arranca su colgante azul y se la lleva por la puerta del castillo; el grupo ataca al jefe pero un campo de fuerza morado repele flechas, magia y golpes; el rōnin llega tarde; el héroe de pelo rojo ve su colgante igual y lo acusa («¡DEVUÉLVELA!» / «¡NO FUI YO!»), duelo | «CONTINUARÁ...» |
 | 15b | El reino (2.ª parte) | Continúa el duelo héroe/rōnin con varios choques; en el último, el colgante del rōnin proyecta (holograma cian) a la princesa como rehén del Ogro Rojo en su castillo negro; detienen la pelea: «NO FUISTE TÚ...» / «¡VAMOS POR ELLA!»; el grupo se reúne | «CONTINUARÁ...» |
+| 15c | La ruta a la Luna Roja | Gancho en el segundo 0 (portal + pregunta), el grupo con el rōnin traza la ruta: mapa con 4 aldeas (desierto, laguna, gran imperio, montes nevados de los elfos, donde está la llave para pasar a la dimensión de la luna roja) | Llamada a la acción: «¿QUÉ ALDEA VISITARÍAS PRIMERO? COMENTA 1, 2, 3 O 4» |
 | 16 | La canción de Lyra (2.5D, bucle de 15 s) | Playa al atardecer: cielo ámbar, banda de nubes carbón, rayos sobre el mar, arena mojada; Lyra canta en la orilla con aura, notas y motas en tonos fríos; destello en la nota alta | «Ley Multiversal #1: Ama aquellos lugares que sacan lo mejor de ti» (sale durante el video) |
 
 Dónde está cada una en el repo:
 - Escenas 2–9, 14 y 15 (Canvas 2D): `experiments/pixel-quest/` (`journey`, `twist`, `dance`, `fish`, `moon`, `tavern`, `refl`,
-  `turtle`, `pendant`, `kingdom`, `kingdom2`). Comparten `journey.js` (personajes y escenarios) y el runtime de motion-kit (`pixel.js`, `chip.js`).
+  `turtle`, `pendant`, `kingdom`, `kingdom2`, `route`). Comparten `journey.js` (personajes y escenarios) y el runtime de motion-kit (`pixel.js`, `chip.js`).
 - Escenas 10–13 y 16 (2.5D, three.js): `experiments/spike-25d/` (`index`, `wakayama`, `aurora`, `throne`, `lyra`).
 - La escena 1 (relojes) no se conservó.
 - Renders en solitario de cada personaje (PNG nativo, ampliado y ficha): `experiments/characters/png/`, regenerables con
@@ -73,6 +74,9 @@ Dónde está cada una en el repo:
   Si la cita tiene autor, se pone. Se corrige la ortografía (p. ej. «admírala» con tilde) y se avisa.
 - **Proceso:** mostrar primero el plan como datos (estilo, tiempos, planos, eventos), luego el código, luego renderizar
   y revisar la hoja de contactos antes de entregar. Corregir por timecode.
+- **Retención en Shorts (consejo de YouTube Studio):** empezar con acción o una pregunta en pantalla desde el cuadro 0
+  (nada de intros lentas), que la historia se entienda sin ver lo anterior, y cerrar con una pregunta para comentar.
+  Títulos de menos de 50 caracteres con el gancho al frente y 1–2 hashtags como máximo.
 - **Idioma:** el autor escribe en español; responder en español.
 - **No romper nada:** no tocar Aseprite ni la skill de Pixelbolt; los experimentos van aislados en `experiments/`.
 - **Commits:** en la rama de trabajo; no abrir PR salvo que lo pida.
