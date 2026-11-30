@@ -35,10 +35,11 @@
 import * as THREE from 'three';
 
 // =================================================================== PLAN AS DATA
-const OUT_W = 1080, OUT_H = 1920, IW = 180, IH = 320, FPS = 30, PPU = 16, DURATION = 25;
+const OUT_W = 1080, OUT_H = 1920, IW = 180, IH = 320, FPS = 30, PPU = 16, DURATION = 30;
 const T = {
-  hook: [0, 3.2], sleep: [4.0, 7.2], close: [7.6, 11.0], thought: [8.2, 10.8],
-  phoenix: [11.4, 17.6], vivid: [12.0, 25], skyShot: [11.0, 18.0], close2: [18.0, 22.0], cta: [22.0, 25.0],
+  sleep: [4.0, 7.2], close: [7.6, 11.0],
+  phoenix: [11.4, 17.6], vivid: [12.0, 30], skyShot: [11.0, 18.0], close2: [18.0, 22.2],
+  book: [21.4, 22.3], freeze: 21.35, lineStart: 22.9, lineEvery: .7,      // the last close-up becomes the book's illustration
 };
 const PITCH = 26, ORBIT = 4;
 const FIRE = { x: 0, z: 0 };
@@ -94,22 +95,16 @@ function hdLayer(L) {                                              // double det
     else if (c === 38 && at(x - 1, y) === 38 && at(x, y - 1) === 38) o.d[y * W2 + x] = 42; else if (c === 13 && (x + y) % 5 === 0) o.d[y * W2 + x] = 12; }
   return outline(o, 30);
 }
-function glowLayer(L, col, r = 2) {                                // a faint dithered halo just outside the silhouette
-  const o = layer(L.w + r * 2, L.h + r * 2), solid = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && L.d[y * L.w + x] !== 255;
-  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const sx = x - r, sy = y - r; if (solid(sx, sy)) continue; let d = 9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (solid(sx + i, sy + j)) d = Math.min(d, Math.hypot(i, j)); if (d <= r && bay(x, y) < (d <= 1.01 ? .55 : .22)) o.d[y * o.w + x] = col; }
-  return o;
-}
 function layerTex(L) { const c = document.createElement('canvas'); c.width = L.w; c.height = L.h; const x = c.getContext('2d'), img = x.createImageData(L.w, L.h);
   for (let i = 0; i < L.d.length; i++) { const v = L.d[i]; if (v === 255) continue; const n = parseInt(PALETTE[v].slice(1), 16); img.data.set([n >> 16, (n >> 8) & 255, n & 255, 255], i * 4); }
   x.putImageData(img, 0, 0); return { tex: mkTex(c), L }; }
 buildParty();
-const GLOW_COLS = [40, 36, 38, 33, 41];                            // warm firelight, then the phoenix's pink, cyan, violet, gold
 const CH = {};
 for (const P of PARTY) {
   const up = P.k === 'ronin' ? ronin('front') : SPR[P.k].stand, asleep = lieDown(P.k === 'ronin' ? ronin('nod') : closeEyes(SPR[P.k].stand, P.k));
-  CH[P.k] = { up: layerTex(up), asleep: layerTex(asleep), glowUp: GLOW_COLS.map(c => layerTex(glowLayer(up, c))), glowAsleep: GLOW_COLS.map(c => layerTex(glowLayer(asleep, c))) };
+  CH[P.k] = { up: layerTex(up), asleep: layerTex(asleep) };
 }
-const MAGE_HD = layerTex(hdLayer(SPR.mage.stand)), MAGE_HD_GLOW = GLOW_COLS.map(c => layerTex(glowLayer(hdLayer(SPR.mage.stand), c, 3)));
+const MAGE_HD = layerTex(hdLayer(SPR.mage.stand));
 
 // =================================================================== set pieces
 const SKY = new Pix(380, 330), FIREPIX = new Pix(20, 28);
@@ -164,14 +159,23 @@ const rt = new THREE.WebGLRenderTarget(IW, IH, { minFilter: THREE.NearestFilter,
 const NW = 135, NH = 240, rtN = new THREE.WebGLRenderTarget(NW, NH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
 const ALL = [...SPK.map(k => SP[k]), ...PALETTE], PALN = ALL.length, v3 = h => { const n = parseInt(h.slice(1), 16); return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
 const post = new THREE.ShaderMaterial({
-  uniforms: { tA: { value: rt.texture }, dim: { value: 0 }, night: { value: v3(SP.q) }, pal: { value: ALL.map(v3) } },
+  uniforms: { tA: { value: rt.texture }, dim: { value: 0 }, night: { value: v3(SP.q) }, pal: { value: ALL.map(v3) },
+    res: { value: new THREE.Vector2(IW, IH) }, fireUV: { value: new THREE.Vector2(.5, .3) }, fireK: { value: 1 }, phxUV: { value: new THREE.Vector2(.5, .8) }, phxK: { value: 0 }, phxCol: { value: new THREE.Vector3(1, .5, .3) }, vivid: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `uniform sampler2D tA; uniform float dim; uniform vec3 night; uniform vec3 pal[${PALN}]; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tA; uniform float dim; uniform vec3 night; uniform vec3 pal[${PALN}]; uniform vec2 res, fireUV, phxUV; uniform float fireK, phxK, vivid; uniform vec3 phxCol; varying vec2 vUv;
     float bayer4(vec2 p){ int x = int(mod(p.x, 4.)), y = int(mod(p.y, 4.)); int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); return (float(m[y * 4 + x]) + .5) / 16.; }
     vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-    void main(){ vec3 c = toSRGB(texture2D(tA, vUv).rgb); float best = 1e9; vec3 bc = c;
+    void main(){ vec3 c = toSRGB(texture2D(tA, vUv).rgb); float b = bayer4(floor(gl_FragCoord.xy));
+      // the aura of the place: the fire lights a warm pool that falls off into the dark; the phoenix pours its colour where it
+      // passes; afterwards the night keeps a cool, vivid glow. Every pixel is lit by how far it is from each source.
+      float R = res.x * .42, df = length((vUv - fireUV) * res), warm = fireK * exp(-df * df / (2. * R * R));
+      float Rp = res.x * .4, dp = length((vUv - phxUV) * res), ph = phxK * exp(-dp * dp / (2. * Rp * Rp));
+      float amb = .6 + .14 * vivid;
+      c = c * (vec3(amb) + warm * vec3(1.15, .7, .35) + ph * phxCol * .55) + vec3(.9, .42, .12) * warm * .1 + phxCol * ph * .12 + vec3(.3, .2, .5) * vivid * .04;
+      c += (b - .5) * .12;                                          // ordered dither: the light falls off in pixel steps
+      float best = 1e9; vec3 bc = c;
       for (int i = 0; i < ${PALN}; i++) { vec3 d = c - pal[i]; float e = dot(d * d, vec3(.3, .59, .11)); if (e < best) { best = e; bc = pal[i]; } }
-      if (bayer4(floor(gl_FragCoord.xy)) < dim) bc = night; gl_FragColor = vec4(bc, 1.); }`, depthTest: false, depthWrite: false });
+      if (b < dim) bc = night; gl_FragColor = vec4(bc, 1.); }`, depthTest: false, depthWrite: false });
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
 const SPRITES = [];
 function billboard(tex, w, h, ax, ay, o = {}) {
@@ -191,8 +195,8 @@ const gr = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), new THREE.MeshBasicMa
 const PINEP = [pine(0), pine(1), pine(2)]; for (const [x, z, s] of PINES) billboard(PINEP[s].texture(), PINEP[s].w, PINEP[s].h, PINEP[s].w >> 1, PINEP[s].h - 1).place(x, 0, z);
 FIREPIX.texture(); const fire = billboard(FIREPIX.tex, 20, 28, 10, 27).place(0, 0, 0);
 const people = PARTY.map(P => { const c = CH[P.k];
-  return { P, glow: billboard(c.glowUp[0].tex, c.glowUp[0].L.w, c.glowUp[0].L.h, SX + 2, SFY + 2, { bias: -.001 }), body: billboard(c.up.tex, c.up.L.w, c.up.L.h, SX, SFY, { shadow: true }) }; });
-const mageHD = { glow: billboard(MAGE_HD_GLOW[0].tex, MAGE_HD_GLOW[0].L.w, MAGE_HD_GLOW[0].L.h, SX * 2 + 3, SFY * 2 + 4, { ppu: PPU * 2, bias: -.001 }), body: billboard(MAGE_HD.tex, MAGE_HD.L.w, MAGE_HD.L.h, SX * 2, SFY * 2 + 1, { ppu: PPU * 2 }) };
+  return { P, body: billboard(c.up.tex, c.up.L.w, c.up.L.h, SX, SFY, { shadow: true }) }; });
+const mageHD = { body: billboard(MAGE_HD.tex, MAGE_HD.L.w, MAGE_HD.L.h, SX * 2, SFY * 2 + 1, { ppu: PPU * 2 }) };
 
 // =================================================================== the story at time t
 function story(t) {
@@ -200,45 +204,27 @@ function story(t) {
   S.yaw = ORBIT * Math.sin(TAU * t / DURATION);
   S.vivid = seg(t, T.vivid[0], T.vivid[0] + 3) * (.7 + .3 * Math.sin(t * 1.3));
   S.fire = 1 - seg(t, 4, 8) * .3 + .08 * Math.sin(t * 7);
-  S.glowCol = t < T.phoenix[0] + .4 ? 0 : 1 + cyc(t * 4, 4);       // warm firelight, then the phoenix's colours
   S.close = (t >= T.close[0] && t < T.close[1]) || (t >= T.close2[0] && t < T.close2[1]);
   S.sky = t >= T.skyShot[0] && t < T.skyShot[1];
-  S.dim = Math.max(1 - seg(t, 0, .35), seg(t, T.cta[0], T.cta[0] + .6) * .55);
+  S.dim = 1 - seg(t, 0, .35);
   return S;
 }
 
-// =================================================================== overlay text (3x5 capitals from pixel.js; ^ before a letter = acute accent, ¿¡ drawn turned)
 const FX = new Pix(IW, IH);
-function txt(x, y, str, col, o = {}) {
-  const sc = o.scale || 1, chars = []; let acc = false; for (const ch of str) { if (ch === '^') { acc = true; continue; } chars.push({ ch, acc }); acc = false; }
-  const n = o.n ?? chars.length, w = chars.length * 4 * sc - sc, x0 = Math.round(o.align === 'center' ? x - w / 2 : x);
-  const put = (px, py, c) => FX.r(px, py, sc, sc, c);
-  const glyph = (i, ox, oy, c) => { const { ch, acc } = chars[i], X = x0 + i * 4 * sc + ox, Y = y + oy;
-    if (ch === '¿' || ch === '¡') { const g = Pixel.FONT[ch === '¿' ? '?' : '!']; g.forEach((bits, r) => { for (let k = 0; k < 3; k++) if (bits & (4 >> k)) put(X + (2 - k) * sc, Y + (4 - r) * sc, c); }); return; }
-    const g = Pixel.FONT[ch]; if (g) g.forEach((bits, r) => { for (let k = 0; k < 3; k++) if (bits & (4 >> k)) put(X + k * sc, Y + r * sc, c); });
-    if (acc) { put(X + 2 * sc, Y - 3 * sc, c); put(X + sc, Y - 2 * sc, c); } };
-  for (let i = 0; i < Math.min(n, chars.length); i++) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) glyph(i, dx, dy, 'q');
-  for (let i = 0; i < Math.min(n, chars.length); i++) glyph(i, 0, 0, col);
-}
-function bubble(cx, y, lines, n, sc = 1) {                         // a speech bubble (white, dark outline) with typed lines, tail down
-  const w = Math.max(...lines.map(s => s.replace(/\^/g, '').length)) * 4 * sc + 6 + sc, h = lines.length * 7 * sc + 4 + sc, x0 = Math.round(cx - w / 2);
-  FX.r(x0 - 1, y - 1, w + 2, h + 2, 'q'); FX.r(x0, y, w, h, 'w'); for (let k = 0; k < 4; k++) FX.r(cx - 2 + k, y + h + k, 4 - k * 1, 1, k === 3 ? 'q' : 'w');
-  let left = n; lines.forEach((s, i) => { const len = s.replace(/\^/g, '').length; if (left > 0) txt(x0 + 4, y + 3 + i * 7 * sc, s, 'q', { n: left, scale: sc }); left -= len; });
-}
 const toScreen = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [Math.round((v.x + 1) / 2 * IW), Math.round((1 - v.y) / 2 * IH)]; };   // NDC -> the 180x320 overlay, whatever the render size
 
 // =================================================================== frame
-function draw(t) {
+function drawScene(t) {
   const S = story(t), yaw = rad(S.yaw), pitch = rad(PITCH);
   drawSky(t, S); drawFire(t, S);
   const zoom = S.close ? 2 : 1;
-  people.forEach(({ P, glow, body }) => { const c = CH[P.k], asleep = P.sleep !== undefined && t >= P.sleep, bob = !asleep && t < T.sleep[0] ? cyc(t * 3 + P.x, 2) * .04 : 0;
-    body.setMap((asleep ? c.asleep : c.up).tex); glow.setMap((asleep ? c.glowAsleep : c.glowUp)[S.glowCol].tex);
-    const hide = P.k === 'mage' && S.close; body.show(!hide); glow.show(!hide && (S.glowCol > 0 || cyc(t * 6 + P.x * 3, 3) > 0));
+  people.forEach(({ P, body }) => { const c = CH[P.k], asleep = P.sleep !== undefined && t >= P.sleep, bob = !asleep && t < T.sleep[0] ? cyc(t * 3 + P.x, 2) * .04 : 0;
+    body.setMap((asleep ? c.asleep : c.up).tex);
+    const hide = P.k === 'mage' && S.close; body.show(!hide);
     const geoChange = asleep !== body.asleep; if (geoChange) { body.asleep = asleep; const L = (asleep ? c.asleep : c.up).L, ax = asleep ? L.w >> 1 : SX, ay = L.h - 1;   // new shape: rebuild the quads
-      for (const [m, g, gx, gy] of [[body, L, ax, ay], [glow, (asleep ? c.glowAsleep : c.glowUp)[0].L, ax + 2, ay + 2]]) { const geo = new THREE.PlaneGeometry(g.w / PPU, g.h / PPU); geo.translate((g.w / 2 - (gx + .5)) / PPU, (g.h / 2 - (g.h - 1 - gy)) / PPU, 0); m.mesh.geometry = geo; if (m.shadow) m.shadow.geometry = geo; } }
-    body.place(P.x, bob, P.z); glow.place(P.x, bob, P.z); });
-  const M = PARTY.find(p => p.k === 'mage'); mageHD.body.show(S.close); mageHD.glow.show(S.close); mageHD.body.place(M.x, 0, M.z); mageHD.glow.place(M.x, 0, M.z); mageHD.glow.setMap(MAGE_HD_GLOW[S.glowCol].tex);
+      for (const [m, g, gx, gy] of [[body, L, ax, ay]]) { const geo = new THREE.PlaneGeometry(g.w / PPU, g.h / PPU); geo.translate((g.w / 2 - (gx + .5)) / PPU, (g.h / 2 - (g.h - 1 - gy)) / PPU, 0); m.mesh.geometry = geo; if (m.shadow) m.shadow.geometry = geo; } }
+    body.place(P.x, bob, P.z); });
+  const M = PARTY.find(p => p.k === 'mage'); mageHD.body.show(S.close); mageHD.body.place(M.x, 0, M.z);
   for (const s of SPRITES) { s.mesh.rotation.set(-pitch, yaw, 0, 'YXZ'); if (s.shadow) s.place(s.x, s.y, s.z); }
   const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   [...SPRITES].sort((a, b) => (a.layer - b.layer) || ((a.x * dir.x + a.z * dir.z) - (b.x * dir.x + b.z * dir.z)) || (a.bias - b.bias)).forEach((s, i) => s.mesh.renderOrder = 10 + i);
@@ -251,21 +237,68 @@ function draw(t) {
   const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2), px = 1 / PPU / zoom;
   const cr = camera.position.dot(right), cu = camera.position.dot(up), cf = camera.position.dot(fwd);
   camera.position.copy(right.multiplyScalar(Math.round(cr / px) * px)).add(up.multiplyScalar(Math.round(cu / px) * px)).add(fwd.multiplyScalar(cf)); camera.updateMatrixWorld();
+  { const U = post.uniforms, f = new THREE.Vector3(FIRE.x, .7, FIRE.z).project(camera); U.res.value.set(vw, vh); U.fireUV.value.set((f.x + 1) / 2, (f.y + 1) / 2); U.fireK.value = S.fire * (.85 + .15 * Math.sin(t * 11) * Math.sin(t * 7.3));
+    const ph = seg(t, ...T.phoenix), hue = t * .9, col = [.5 + .5 * Math.sin(hue), .5 + .5 * Math.sin(hue + 2.1), .5 + .5 * Math.sin(hue + 4.2)];
+    if (S.sky && ph > 0 && ph < 1) { const [x, y] = phoenixAt(ph); U.phxUV.value.set(x / IW, 1 - y / IH); U.phxK.value = Math.sin(ph * Math.PI) * .6 + .4; }
+    else if (t >= T.close2[0]) { U.phxUV.value.set(.5, 1.15); U.phxK.value = .75; } else U.phxK.value = 0;   // the vivid night shines on the mage from above
+    U.phxCol.value.set(...col.map(v => .55 + v * .6)); U.vivid.value = S.vivid; }
   gl.setRenderTarget(RT_); gl.render(scene, camera); post.uniforms.tA.value = RT_.texture; post.uniforms.dim.value = S.dim; gl.setRenderTarget(null);
   octx.imageSmoothingEnabled = false;
   if (near) { gl.setViewport(0, 0, NW, NH); gl.render(postScene, postCam); gl.setViewport(0, 0, IW, IH); octx.drawImage(gl.domElement, 0, IH - NH, NW, NH, 0, 0, OUT_W, OUT_H); }
   else { gl.render(postScene, postCam); octx.drawImage(gl.domElement, 0, 0, IW, IH, 0, 0, OUT_W, OUT_H); }
-  // the overlay: sparks, Zzz, the words
+  // the overlay: sparks from the fire, the phoenix
   FX.clear();
   if (!S.sky) for (let i = 0; i < 16; i++) { const p = ((t * .45 + hsh(i, 1, 61)) % 1), [fx, fy] = toScreen(Math.sin(i * 2.3 + t) * .3 * p, .6 + p * 3.2, 0); if (bay(i, i * 3) > p) FX.p(fx, fy, p < .4 ? 'f' : 'O'); }
   if (S.sky) phoenixFX(t);
-  if (!S.close && !S.sky) PARTY.forEach(P => { if (P.sleep === undefined || t < P.sleep + .5 || t >= T.cta[0]) return; const [x, y] = toScreen(P.x + .4, 1.1, P.z); for (let k = 0; k < 3; k++) { const p = ((t * .5 + k / 3 + P.x) % 1); if (p < .9) txt(x + p * 8, y - p * 14, 'Z', p > .5 ? 's' : 'w'); } });
-  if (t < T.hook[1]) { const a = seg(t, .2, .9); txt(IW / 2, 34, 'LA NOCHE ANTES', 'y', { scale: 2, align: 'center', n: Math.ceil(14 * a) }); txt(IW / 2, 50, 'DE LA AVENTURA...', 'y', { scale: 2, align: 'center', n: Math.ceil(17 * seg(t, .8, 1.6)) }); }
-  if (t >= T.thought[0] && t < T.thought[1]) { const lines = ['SIENTO QUE UNA', 'GRAN AVENTURA', 'COMIENZA...'], n = Math.ceil(38 * seg(t, T.thought[0], T.thought[0] + 1.4)); bubble(IW / 2, 40, lines, n, 2); }
-  if (t >= T.close2[0] + .4 && t < T.close2[1]) txt(IW / 2, 40, '¡WOW!', 'y', { scale: 3, align: 'center' });
-  if (t >= T.cta[0]) { const a = seg(t, T.cta[0] + .2, T.cta[0] + 1); txt(IW / 2, 110, '¿QU^E SIGNIFICA', 'w', { scale: 2, align: 'center', n: Math.ceil(14 * a) }); txt(IW / 2, 136, 'EL F^ENIX?', 'y', { scale: 3, align: 'center', n: Math.ceil(9 * seg(t, T.cta[0] + .8, T.cta[0] + 1.4)) });
-    if (t >= T.cta[0] + 1.6) { FX.r(36, 176, 108, 22, 'q'); FX.r(37, 177, 106, 20, cyc(t * 2, 2) ? 'P' : 'V'); txt(IW / 2, 183, 'COM^ENTALO', 'w', { scale: 2, align: 'center' }); } }
   FX.flush(); octx.drawImage(FX.c, 0, 0, IW, IH, 0, 0, OUT_W, OUT_H);
+}
+
+// =================================================================== the book: the illustration (the frozen last close-up) framed on a page, the words typed below
+const BK = { x: 67, y: 40, w: 135, h: 150, sx: 22, sy: 118 };         // page rectangle (270x480 book space) and where it is cut from the 180x320 frame
+const BOOK_LINES = [{ s: 'UN VIAJE SE VIVE', sc: 2 }, { s: '3 VECES:', sc: 2 }, { s: 'CUANDO LO SO%NAMOS,', sc: 2 }, { s: 'CUANDO LO VIVIMOS', sc: 2 }, { s: 'Y CUANDO LO', sc: 2 }, { s: 'RECORDAMOS."', sc: 3, c: 31 }];
+const AUTHOR = '- AN^ONIMO -';
+function btext(x, y, str, c, sc, n) {                               // atext (pendant.js) + a tilde: % before N draws Ñ
+  const til = []; let clean = '', k = 0; for (const ch of str) { if (ch === '%') { til.push(k); continue; } clean += ch; if (ch !== '^') k++; }
+  const m = atext(x, y, clean, c, { scale: sc, align: 'center', n }); for (const i of til) if (i < n) { const ax = m.x0 + i * 4 * sc; scr.rect(ax, y - 3 * sc, 2 * sc, sc, c).rect(ax + 2 * sc, y - 2 * sc, sc, sc, c).rect(ax - sc, y - 2 * sc, sc, sc, c); }
+  return m;
+}
+function bookPage(t) {                                              // drawn into journey.js's 270x480 screen; the illustration hole stays transparent (255)
+  scr.reset(); const px = scr.px;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) px[y * PW + x] = (x % 64 === 0 || y % 16 === 0) ? 20 : 21;
+  scr.rect(10, 16, 250, 452, 20).rect(12, 18, 246, 448, 32).rect(14, 20, 242, 444, 31).rect(14, 20, 242, 2, 36).rect(18, 24, 234, 436, 32);
+  for (const [cx, cy] of [[16, 22], [246, 22], [16, 456], [246, 456]]) scr.rect(cx, cy, 8, 6, 35).rect(cx + 2, cy + 2, 4, 2, 41);
+  for (let i = 0; i < 8; i++) scr.rect(22 + i, 28 + i, 222, 426, i % 2 ? 23 : 24);
+  scr.rect(22, 28, 218, 422, 41);
+  for (let y = 28; y < 450; y++) for (let x = 22; x < 240; x++) { const e = Math.min(x - 22, 239 - x, y - 28, 449 - y); if ((e < 10 && bay(x, y) > e / 10) || hsh(x >> 1, y >> 1, 4) > .985) px[y * PW + x] = 24; }
+  scr.rect(BK.x - 4, BK.y - 4, BK.w + 8, BK.h + 8, 21).rect(BK.x - 3, BK.y - 3, BK.w + 6, BK.h + 6, 35).rect(BK.x - 1, BK.y - 1, BK.w + 2, BK.h + 2, 20);
+  for (let y = 0; y < BK.h; y++) px.fill(255, (BK.y + y) * PW + BK.x, (BK.y + y) * PW + BK.x + BK.w);
+  for (const [cx, cy] of [[BK.x - 5, BK.y - 5], [BK.x + BK.w - 1, BK.y - 5], [BK.x - 5, BK.y + BK.h - 1], [BK.x + BK.w - 1, BK.y + BK.h - 1]]) scr.rect(cx, cy, 6, 6, 35).rect(cx + 2, cy + 2, 2, 2, 31);
+  let y = 214; BOOK_LINES.forEach((ln, i) => { const t0 = T.lineStart + i * T.lineEvery, a = seg(t, t0, t0 + .55), len = ln.s.replace(/[\^%]/g, '').length, n = Math.ceil(len * a);
+    if (i === 0) atext(131 - Pixel.textWidth('UN VIAJE SE VIVE', 2) / 2 - 9, y, '"', 20, { scale: 2, n: a > 0 ? 1 : 0 });
+    if (i === BOOK_LINES.length - 1) y += 4; if (a > 0) btext(131, y, ln.s, ln.c ?? 20, ln.sc, n); y += ln.sc * 5 + 7; });
+  const ta = T.lineStart + BOOK_LINES.length * T.lineEvery + .3, aa = seg(t, ta, ta + .5);
+  if (aa > 0) { scr.dither(aa); atext(131, 334, AUTHOR, 22, { scale: 2, align: 'center' }); scr.dither(); }
+  if (aa >= 1) { const beat = (t % 1) < .2 ? 3 : 2; heartP(131, 362 - (beat - 2) * 2, beat); scr.rect(70, 368, 40, 1, 21).rect(152, 368, 40, 1, 21); for (const [x, c] of [[62, 36], [200, 38]]) scr.rect(x, 366, 3, 3, c); }
+  scr.text(131, 436, '- 32 -', 22, { align: 'center' });
+  for (let j = 0; j < 96; j++) { const x = 229 + Math.round(Math.sin(j * .07 + t * 1.5) * (j / 60)); scr.rect(x, 22 + j, 8, 1, [31, 39, 40, 18, 38, 33][(j >> 4) % 6]); }   // a rainbow ribbon, a phoenix feather
+  scr.tri(229, 118, 237, 118, 233, 112, 33);
+  for (let i = 0; i < 12; i++) { const per = 4 + hsh(i, 1, 81) * 3, p = ((t + hsh(i, 2, 81) * per) % per) / per, x = 30 + hsh(i, 3, 81) * 200 + Math.sin(p * 6 + i) * 8, yy = 30 + p * 420; if (px[Math.round(yy) * PW + Math.round(x)] !== 255) scr.pset(x, yy, [36, 38, 40, 33][i % 4]); }   // sparks over the page
+  const c = scr.render({ palette: PALETTE }), o = document.createElement('canvas'); o.width = PW; o.height = PH; const ox = o.getContext('2d'); ox.drawImage(c, 0, 0);
+  const id = ox.getImageData(0, 0, PW, PH); for (let k = 0; k < PW * PH; k++) if (px[k] === 255) id.data[k * 4 + 3] = 0; ox.putImageData(id, 0, 0); return o;
+}
+const BOOKC = document.createElement('canvas'); BOOKC.width = OUT_W; BOOKC.height = OUT_H; const bctx = BOOKC.getContext('2d');
+const MASKC = document.createElement('canvas'); MASKC.width = PW; MASKC.height = PH; const mctx = MASKC.getContext('2d'), MASKI = mctx.createImageData(PW, PH);
+function draw(t) {
+  if (t < T.book[0]) return drawScene(t);
+  drawScene(T.freeze);                                              // the frozen close-up, at 180x320 in the WebGL canvas: its pixels go onto the page at x4
+  bctx.imageSmoothingEnabled = false; bctx.clearRect(0, 0, OUT_W, OUT_H);
+  bctx.drawImage(gl.domElement, BK.sx, BK.sy, BK.w, BK.h, BK.x * 4, BK.y * 4, BK.w * 4, BK.h * 4);
+  bctx.drawImage(bookPage(t), 0, 0, PW, PH, 0, 0, OUT_W, OUT_H);
+  if (t >= T.book[1]) { octx.imageSmoothingEnabled = false; octx.drawImage(BOOKC, 0, 0); return; }
+  drawScene(t);                                                     // the dissolve: the book appears through an 8x8 ordered dither
+  const p = seg(t, ...T.book); for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) MASKI.data[(y * PW + x) * 4 + 3] = p > B8(x >> 1, y >> 1) ? 255 : 0;
+  mctx.putImageData(MASKI, 0, 0); bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(MASKC, 0, 0, PW, PH, 0, 0, OUT_W, OUT_H); bctx.globalCompositeOperation = 'source-over';
+  octx.drawImage(BOOKC, 0, 0);
 }
 
 // =================================================================== sound effects only
@@ -277,15 +310,14 @@ function sfx(ac, out) {
   { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = nb; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = .5; v.gain.value = .02; s.connect(f).connect(v).connect(out); s.start(0); s.stop(DURATION); }   // the fire's roar
   for (let t = .1; t < DURATION - .1; t += .06 + r() * .22) noise(t, .03, 2200 + r() * 2500, 1300, .03 + r() * .03, 'bandpass', 4);   // crackles
   for (let t = .4; t < DURATION; t += .65 + r() * .2) if (r() > .3) for (let k = 0; k < 3; k++) tone(t + k * .055, .035, 4300, 4300, .012, 'square');   // crickets
-  for (let k = 0; k < 14; k++) tone(.2 + k * .05, .03, 1500 + (k % 3) * 120, 1300, .03, 'square');                       // the hook typed
-  PARTY.forEach(P => { if (P.sleep === undefined) return; noise(P.sleep, .35, 500, 200, .06, 'lowpass'); for (let t = P.sleep + 1.2; t < T.cta[0]; t += 2.6) { noise(t, .9, 180, 120, .025, 'lowpass', 2); tone(t + .1, .8, 70 + P.x * 4, 60, .02, 'sine'); } });   // lying down, snoring
-  for (let k = 0; k < 39; k += 2) tone(T.thought[0] + k * (1.4 / 39), .03, 700, 620, .035, 'square');
+  PARTY.forEach(P => { if (P.sleep === undefined) return; noise(P.sleep, .35, 500, 200, .06, 'lowpass'); for (let t = P.sleep + 1.2; t < T.book[0]; t += 2.6) { noise(t, .9, 180, 120, .025, 'lowpass', 2); tone(t + .1, .8, 70 + P.x * 4, 60, .02, 'sine'); } });   // lying down, snoring
   for (let t = T.phoenix[0]; t < T.phoenix[1]; t += .32) noise(t, .25, 300, 1400, .06, 'bandpass', 1.2);                  // wing beats
   [[T.phoenix[0] + .8, 1], [T.phoenix[0] + 3.2, 1.2]].forEach(([t, p]) => { tone(t, .5, 1200 * p, 2600 * p, .06); tone(t + .45, .7, 2400 * p, 1500 * p, .05); });   // its cry
   for (let t = T.phoenix[0]; t < T.phoenix[1] + 2; t += .09) tone(t, .5, 2000 + r() * 3000, 2000 + r() * 3000, .008, 'sine');   // the trail glitters
   [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(T.vivid[0] + i * .1, 1.4, f, f, .03));                             // the night lights up
-  tone(T.close2[0] + .4, .3, 600, 1200, .04, 'square');
-  [523, 659, 784].forEach((f, i) => tone(T.cta[0] + i * .12, .5, f, f, .04)); for (let k = 0; k < 14; k++) tone(T.cta[0] + .2 + k * .06, .03, 1500, 1300, .025, 'square');
+  noise(T.book[0] - .2, .5, 3500, 900, .1); tone(T.book[0] + .2, .06, 660, 660, .04, 'square'); tone(T.book[0] + .26, .08, 990, 990, .04, 'square');   // the page
+  BOOK_LINES.forEach((ln, i) => { const n = ln.s.replace(/[\^%]/g, '').length; for (let k = 0; k < n; k += 2) tone(T.lineStart + i * T.lineEvery + k * (.55 / n), .025, 1500 + (k % 3) * 120, 1300, .03, 'square'); });
+  { const ta = T.lineStart + BOOK_LINES.length * T.lineEvery + .8; [1047, 1319, 1568, 2093].forEach((f, i) => tone(ta + i * .07, .4, f, f, .035)); for (let t = ta + .2; t < DURATION - .3; t += 1) { tone(t, .12, 70, 50, .06, 'sine'); tone(t + .18, .1, 65, 48, .045, 'sine'); } }
 }
 function encodeWav(ab) { const ch = ab.numberOfChannels, sr = ab.sampleRate, n = ab.length, buf = new ArrayBuffer(44 + n * ch * 2), v = new DataView(buf), ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   ws(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, n * ch * 2, true);

@@ -274,16 +274,19 @@ Exportar: `node capture.cjs --page lyra.html --out out/lyra-song.mp4`
 
 ## Escena «La noche del fénix» (`phoenix.html`)
 
-25 s, 1080×1920, solo efectos de sonido. El grupo (los cinco y el rōnin) en una fogata en un claro del bosque; se duermen
-uno a uno, el mago queda despierto («SIENTO QUE UNA GRAN AVENTURA COMIENZA...») y un fénix de muchos colores cruza el
-cielo, que se llena de cortinas de color. Gancho desde el cuadro 0 y pregunta final («¿QUÉ SIGNIFICA EL FÉNIX?»).
+30 s, 1080×1920, solo efectos de sonido, sin diálogos ni textos sobre la escena. El grupo (los cinco y el rōnin) en una
+fogata en un claro del bosque; se duermen uno a uno, el mago queda despierto y un fénix de muchos colores cruza el cielo,
+que se llena de cortinas de color. Cierra con la transición del libro y la frase «Un viaje se vive 3 veces: cuando lo
+soñamos, cuando lo vivimos y cuando lo recordamos» (Anónimo).
 
-- Personajes canónicos (`journey.js`, el rōnin de `pendant.js`) como billboards; versiones dormidas (tumbados, ojos cerrados)
-  y el mago a doble detalle para los primeros planos ×2.
-- **Brillo leve:** un halo tramado justo fuera de la silueta de cada personaje (cálido por la fogata, de los colores del
-  fénix cuando pasa).
+- **Luz ambiental diferencial:** en el pase de post-proceso, antes de cuantizar a la paleta, cada píxel se ilumina según
+  su distancia a cada fuente: la fogata crea un charco cálido que se apaga hacia la oscuridad; el fénix tiñe con su color
+  la zona por la que pasa; después la noche queda con un brillo frío y vivo, y en el último primer plano la luz de colores
+  cae desde arriba sobre el mago. La caída de la luz va en escalones tramados (Bayer 4×4).
 - **Sombras de luz puntual:** cada sombra plana se aleja de la fogata.
-- Capas: cielo −40, montañas −24, pinos −9…−3 y dos en primer plano, suelo con el claro, grupo y fuego; órbita de ±4°.
-  Los planos del campamento se encuadran a 135×240 ×8 (más cerca sin romper la rejilla).
+- Personajes canónicos (`journey.js`, el rōnin de `pendant.js`); versiones dormidas y el mago a doble detalle para los ×2.
+- Capas: cielo −40, montañas −24, pinos, suelo con el claro, grupo y fuego; órbita de ±4°; los planos del campamento a
+  135×240 ×8.
+- El libro: el último primer plano congelado pasa a ser la ilustración de la página, píxel a píxel a ×4 (la escala del libro).
 
 Exportar: `node capture.cjs --page phoenix.html --out out/phoenix.mp4`
