@@ -271,3 +271,19 @@ en la orilla; «Ley Multiversal #1: Ama aquellos lugares que sacan lo mejor de t
 - Todo lo periódico (olas y espuma cada 5 s, nubes, cámara, viento) cierra ciclos enteros en 15 s: el final enlaza con el inicio.
 
 Exportar: `node capture.cjs --page lyra.html --out out/lyra-song.mp4`
+
+## Escena «La noche del fénix» (`phoenix.html`)
+
+25 s, 1080×1920, solo efectos de sonido. El grupo (los cinco y el rōnin) en una fogata en un claro del bosque; se duermen
+uno a uno, el mago queda despierto («SIENTO QUE UNA GRAN AVENTURA COMIENZA...») y un fénix de muchos colores cruza el
+cielo, que se llena de cortinas de color. Gancho desde el cuadro 0 y pregunta final («¿QUÉ SIGNIFICA EL FÉNIX?»).
+
+- Personajes canónicos (`journey.js`, el rōnin de `pendant.js`) como billboards; versiones dormidas (tumbados, ojos cerrados)
+  y el mago a doble detalle para los primeros planos ×2.
+- **Brillo leve:** un halo tramado justo fuera de la silueta de cada personaje (cálido por la fogata, de los colores del
+  fénix cuando pasa).
+- **Sombras de luz puntual:** cada sombra plana se aleja de la fogata.
+- Capas: cielo −40, montañas −24, pinos −9…−3 y dos en primer plano, suelo con el claro, grupo y fuego; órbita de ±4°.
+  Los planos del campamento se encuadran a 135×240 ×8 (más cerca sin romper la rejilla).
+
+Exportar: `node capture.cjs --page phoenix.html --out out/phoenix.mp4`

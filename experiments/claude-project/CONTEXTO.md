@@ -56,11 +56,12 @@ Los cinco aventureros juntos son "el grupo" (escena de la fogata y la tortuga, e
 | 15b | El reino (2.ª parte) | Continúa el duelo héroe/rōnin con varios choques; en el último, el colgante del rōnin proyecta (holograma cian) a la princesa como rehén del Ogro Rojo en su castillo negro; detienen la pelea: «NO FUISTE TÚ...» / «¡VAMOS POR ELLA!»; el grupo se reúne | «CONTINUARÁ...» |
 | 15c | La ruta a la Luna Roja | Gancho en el segundo 0 (portal + pregunta), el grupo con el rōnin traza la ruta: mapa con 4 aldeas (desierto, laguna, gran imperio, montes nevados de los elfos, donde está la llave para pasar a la dimensión de la luna roja) | Llamada a la acción: «¿QUÉ ALDEA VISITARÍAS PRIMERO? COMENTA 1, 2, 3 O 4» |
 | 16 | La canción de Lyra (2.5D, bucle de 15 s) | Playa al atardecer: cielo ámbar, banda de nubes carbón, rayos sobre el mar, arena mojada; Lyra canta en la orilla con aura, notas y motas en tonos fríos; destello en la nota alta | «Ley Multiversal #1: Ama aquellos lugares que sacan lo mejor de ti» (sale durante el video) |
+| 17 | La noche del fénix (2.5D) | El grupo con el rōnin en una fogata; se duermen, el mago queda despierto («siento que una gran aventura comienza») y un fénix de muchos colores cruza el cielo y llena la noche de color; brillo leve en los personajes | Pregunta: «¿QUÉ SIGNIFICA EL FÉNIX? COMÉNTALO» |
 
 Dónde está cada una en el repo:
 - Escenas 2–9, 14 y 15 (Canvas 2D): `experiments/pixel-quest/` (`journey`, `twist`, `dance`, `fish`, `moon`, `tavern`, `refl`,
   `turtle`, `pendant`, `kingdom`, `kingdom2`, `route`). Comparten `journey.js` (personajes y escenarios) y el runtime de motion-kit (`pixel.js`, `chip.js`).
-- Escenas 10–13 y 16 (2.5D, three.js): `experiments/spike-25d/` (`index`, `wakayama`, `aurora`, `throne`, `lyra`).
+- Escenas 10–13, 16 y 17 (2.5D, three.js): `experiments/spike-25d/` (`index`, `wakayama`, `aurora`, `throne`, `lyra`, `phoenix`).
 - La escena 1 (relojes) no se conservó.
 - Renders en solitario de cada personaje (PNG nativo, ampliado y ficha): `experiments/characters/png/`, regenerables con
   `node experiments/characters/export.cjs`.

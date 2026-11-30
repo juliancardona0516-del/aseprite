@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Noche del fénix</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--
+  ESCENA "LA NOCHE DEL FÉNIX" del spike 2.5D (Pixel Quest Adventure), 25 s. Aislada: no toca las otras escenas, Aseprite
+  ni Pixelbolt. El grupo (los cinco y el rōnin) alrededor de una fogata en un claro del bosque; se van durmiendo, el
+  mago queda despierto ("siento que una gran aventura comienza") y un fénix de muchos colores cruza el cielo y llena la
+  noche de color. Personajes canónicos (journey.js, pendant.js) como billboards con un brillo leve alrededor y sombras
+  planas que se alejan de la fogata (luz puntual); capas a distinta profundidad, órbita lenta, zoom x2 entero con el
+  mago a doble detalle, paleta cuantizada en shader, 180x320 x6. Abre con un gancho y cierra con una pregunta.
+-->
+<style>
+  html, body { margin: 0; background: #0a0a1e; color: #d7dbe3; font: 13px/1.4 system-ui, sans-serif; }
+  #wrap { display: flex; gap: 16px; padding: 16px; align-items: flex-start; flex-wrap: wrap; }
+  #out { height: min(92vh, 960px); aspect-ratio: 9 / 16; image-rendering: pixelated; background: #000; display: block; }
+  #panel { background: #1f232c; border-radius: 8px; padding: 12px 14px; width: 300px; }
+  #panel label { display: grid; grid-template-columns: 70px 1fr 52px; gap: 6px; align-items: center; margin: 6px 0; }
+  #panel input[type=range] { width: 100%; }
+  #panel .val { color: #8b93a3; text-align: right; }
+  body.render #panel { display: none; }
+  body.render #wrap { padding: 0; }
+  body.render #out { height: auto; width: 1080px; }
+</style>
+<script src="../pixel-quest/pixel.js"></script>
+<script src="../pixel-quest/journey.js"></script>
+<script src="../pixel-quest/pendant.js"></script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }</script>
+</head><body>
+<div id="wrap">
+  <canvas id="out" width="1080" height="1920"></canvas>
+  <div id="panel"><label>Tiempo <input type="range" id="time" min="0" max="250" value="0"><span class="val" id="timeV"></span></label><p><button id="play">Pausa</button></p></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+// =================================================================== PLAN AS DATA
+const OUT_W = 1080, OUT_H = 1920, IW = 180, IH = 320, FPS = 30, PPU = 16, DURATION = 25;
+const T = {
+  hook: [0, 3.2], sleep: [4.0, 7.2], close: [7.6, 11.0], thought: [8.2, 10.8],
+  phoenix: [11.4, 17.6], vivid: [12.0, 25], skyShot: [11.0, 18.0], close2: [18.0, 22.0], cta: [22.0, 25.0],
+};
+const PITCH = 26, ORBIT = 4;
+const FIRE = { x: 0, z: 0 };
+const PARTY = [                                                    // world x, z; when each one lies down (the mage never does)
+  { k: 'knight', x: -1.25, z: -1.35, sleep: 4.0 }, { k: 'archer', x: 1.15, z: -1.35, sleep: 4.6 },
+  { k: 'healer', x: -2.35, z: .05, sleep: 5.2 }, { k: 'ronin', x: 2.3, z: .05, sleep: 5.8 },
+  { k: 'hero', x: -1.2, z: 1.35, sleep: 6.4 }, { k: 'mage', x: 1.25, z: 1.35 },
+];
+const PINES = [[-4.6, -5.5, 2], [-2.6, -7, 1], [-.4, -8.5, 2], [1.8, -7.2, 1], [3.9, -6, 2], [5.6, -8.4, 1], [-5.8, -8.8, 1], [-3.6, -3.2, 0], [4.2, -3, 0], [-5.4, 3.4, 2], [5.4, 3.6, 2]];
+
+// =================================================================== the scene's own colours (night, fire, the phoenix) + the journey palette for the characters
+const SP = {
+  q: '#0a0a1e', Q: '#141436', n: '#24204e', N: '#3a2e6e', w: '#ffffff', s: '#cfd0ea',
+  O: '#ff8a2a', f: '#ffd25a', F: '#fff3b0', D: '#c4401c', R: '#8f2438', r: '#ff3a5a', o: '#ff6a3a',
+  g: '#0e2a24', G: '#18402e', l: '#24603a', e: '#3a2a24', E: '#5a3e2c', m: '#1c1a3c', M: '#2c2a58',
+  p: '#ff8fc0', P: '#c9508a', c: '#6ff2ff', C: '#bff8ff', v: '#b9a2ff', V: '#7a64c8', y: '#ffe46a',
+};
+const SPK = Object.keys(SP), SI = Object.fromEntries(SPK.map((k, i) => [k, i]));
+const u32 = hex => { const n = parseInt(hex.slice(1), 16); return (0xff << 24) | ((n & 255) << 16) | (((n >> 8) & 255) << 8) | (n >> 16); };
+const LUT = new Uint32Array(SPK.map(k => u32(SP[k])));
+const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16), bay = (x, y) => B4[(y & 3) * 4 + (x & 3)];
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, p) => a + (b - a) * p, seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = p => -(Math.cos(Math.PI * p) - 1) / 2, cyc = (x, n) => ((Math.floor(x) % n) + n) % n, TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
+function hsh(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vn(x, y, s = 0) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = hsh(xi, yi, s), b = hsh(xi + 1, yi, s), c = hsh(xi, yi + 1, s), d = hsh(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+class Pix {
+  constructor(w, h) { Object.assign(this, { w, h, d: new Uint8Array(w * h).fill(255) }); this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.x = this.c.getContext('2d', { willReadFrequently: true }); this.img = this.x.createImageData(w, h); this.u = new Uint32Array(this.img.data.buffer); }
+  clear() { this.d.fill(255); return this; }
+  p(x, y, c) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; this.d[y * this.w + x] = typeof c === 'string' ? SI[c] : c; }
+  r(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.p(x + i, y + j, c); }
+  flush() { for (let i = 0; i < this.d.length; i++) this.u[i] = this.d[i] === 255 ? 0 : LUT[this.d[i]]; this.x.putImageData(this.img, 0, 0); if (this.tex) this.tex.needsUpdate = true; return this; }
+  texture() { if (!this.tex) { this.flush(); this.tex = mkTex(this.c); } return this.tex; }
+}
+function mkTex(canvas) { const t = new THREE.CanvasTexture(canvas); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t; }
+
+// =================================================================== the characters: canonical sprites (journey.js / pendant.js), asleep versions, the mage at double detail
+function closeEyes(L, k) {                                         // eyes shut: the eye pixels become skin with a dark lash line
+  if (k === 'knight' || k === 'ronin') return L; const K = KINDS[k], hy = SFY - K.leg - K.tor - 11, X = SX, o = { w: L.w, h: L.h, d: new Uint8Array(L.d) };
+  for (const x of [X + 2, X + 3]) { for (const y of [hy + 4, hy + 5]) o.d[y * L.w + x] = 28; o.d[(hy + 6) * L.w + x] = 29; }
+  return o;
+}
+function lieDown(L) {                                              // turned 90° onto their side, feet to the right, lying on the bottom edge
+  const o = layer(L.h, L.w); for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const v = L.d[y * L.w + x]; if (v !== 255) o.d[(L.w - 1 - x) * o.w + (L.h - 1 - y)] = v; }
+  let bottom = 0; for (let i = 0; i < o.d.length; i++) if (o.d[i] !== 255) bottom = Math.max(bottom, (i / o.w) | 0);
+  const s = layer(o.w, o.h), dy = o.h - 1 - bottom; for (let y = 0; y + dy < o.h; y++) for (let x = 0; x < o.w; x++) s.d[(y + dy) * o.w + x] = o.d[y * o.w + x]; return s;
+}
+function hdLayer(L) {                                              // double detail (as in lyra.html): 2x2 texels, robe folds, gold glints, the orb sparkles, a new outline
+  const o = layer(L.w * 2, L.h * 2), W2 = o.w;
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const c = L.d[y * L.w + x]; if (c === 255 || c === 30) continue; for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) o.d[(2 * y + dy) * W2 + 2 * x + dx] = c; }
+  const src = new Uint8Array(o.d), at = (x, y) => (x < 0 || y < 0 || x >= W2 || y >= o.h) ? 255 : src[y * W2 + x];
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < W2; x++) { const c = src[y * W2 + x]; if (c === 255) continue;
+    if (c === 33 && (x + (y >> 1)) % 6 === 0 && at(x, y - 2) === 33) o.d[y * W2 + x] = 34; else if (c === 35 && at(x, y - 1) !== 35) o.d[y * W2 + x] = 41;
+    else if (c === 38 && at(x - 1, y) === 38 && at(x, y - 1) === 38) o.d[y * W2 + x] = 42; else if (c === 13 && (x + y) % 5 === 0) o.d[y * W2 + x] = 12; }
+  return outline(o, 30);
+}
+function glowLayer(L, col, r = 2) {                                // a faint dithered halo just outside the silhouette
+  const o = layer(L.w + r * 2, L.h + r * 2), solid = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && L.d[y * L.w + x] !== 255;
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const sx = x - r, sy = y - r; if (solid(sx, sy)) continue; let d = 9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (solid(sx + i, sy + j)) d = Math.min(d, Math.hypot(i, j)); if (d <= r && bay(x, y) < (d <= 1.01 ? .55 : .22)) o.d[y * o.w + x] = col; }
+  return o;
+}
+function layerTex(L) { const c = document.createElement('canvas'); c.width = L.w; c.height = L.h; const x = c.getContext('2d'), img = x.createImageData(L.w, L.h);
+  for (let i = 0; i < L.d.length; i++) { const v = L.d[i]; if (v === 255) continue; const n = parseInt(PALETTE[v].slice(1), 16); img.data.set([n >> 16, (n >> 8) & 255, n & 255, 255], i * 4); }
+  x.putImageData(img, 0, 0); return { tex: mkTex(c), L }; }
+buildParty();
+const GLOW_COLS = [40, 36, 38, 33, 41];                            // warm firelight, then the phoenix's pink, cyan, violet, gold
+const CH = {};
+for (const P of PARTY) {
+  const up = P.k === 'ronin' ? ronin('front') : SPR[P.k].stand, asleep = lieDown(P.k === 'ronin' ? ronin('nod') : closeEyes(SPR[P.k].stand, P.k));
+  CH[P.k] = { up: layerTex(up), asleep: layerTex(asleep), glowUp: GLOW_COLS.map(c => layerTex(glowLayer(up, c))), glowAsleep: GLOW_COLS.map(c => layerTex(glowLayer(asleep, c))) };
+}
+const MAGE_HD = layerTex(hdLayer(SPR.mage.stand)), MAGE_HD_GLOW = GLOW_COLS.map(c => layerTex(glowLayer(hdLayer(SPR.mage.stand), c, 3)));
+
+// =================================================================== set pieces
+const SKY = new Pix(380, 330), FIREPIX = new Pix(20, 28);
+function drawSky(t, S) {                                           // night: purple gradient, twinkling stars, a crescent; then the phoenix and the colours it leaves
+  const P = SKY, W = P.w, H = P.h, viv = S.vivid;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) P.d[y * W + x] = SI[['q', 'q', 'Q', 'n', 'N'][clamp(Math.floor(y / H * 4.6 + bay(x, y) * .9 - .3), 0, 4)]];
+  for (let i = 0; i < 150; i++) { const x = hsh(i, 1, 9) * W, y = hsh(i, 2, 9) * H * .85, k = cyc(t * (1 + hsh(i, 3, 9) * 2) + hsh(i, 4, 9) * 9, 5); if (k) P.p(x, y, k > 3 || viv > .5 && i % 3 === 0 ? 'w' : 's'); }
+  for (let y = -9; y <= 9; y++) for (let x = -9; x <= 9; x++) if (x * x + y * y <= 81 && (x - 4) ** 2 + (y - 2) ** 2 > 49) P.p(292 + x, 226 + y, 's');
+  if (viv > 0) for (const [base, amp, cols, sp] of [[262, 20, ['c', 'v', 'p'], .3], [300, 16, ['y', 'p', 'v'], -.25]]) for (let x = 0; x < W; x++) {   // curtains of colour after the phoenix
+    const hem = base + amp * Math.sin(x * .02 + t * sp) + amp * .4 * Math.sin(x * .05 - t * sp * 1.6), h = 70;
+    for (let y = Math.max(0, Math.round(hem - h)); y < Math.min(H, hem + 2); y++) { const f = (hem - y) / h, a = viv * .55 * (1 - f) * (.6 + .4 * Math.sin(x * .5 + t * 2)); if (a > bay(x, y) + .1) P.p(x, y, cols[f < .3 ? 0 : f < .65 ? 1 : 2]); } }
+  P.flush();
+}
+function phoenixAt(q) { return [lerp(-40, 220, q), 150 - Math.sin(q * Math.PI) * 70 + Math.sin(q * TAU * 2) * 6]; }   // on screen (180x320), left to right in an arc
+const PHX = new Pix(96, 48);
+function phoenixFX(t) {                                          // drawn over the frame at double size, with its rainbow trail
+  const ph = seg(t, ...T.phoenix); if (ph <= 0 || ph >= 1) return;
+  for (let k = 0; k < 120; k++) { const q = ph - k * .004; if (q < 0) break; const [px, py] = phoenixAt(q), age = k / 120;
+    for (let j = -2; j <= 2; j++) if (bay(Math.round(px) + k, Math.round(py) + j) > age) FX.r(px - 6, py + j * 3 + Math.sin(k * .3 + t * 4) * 2, 2, 2, ['r', 'o', 'y', 'l', 'c', 'v', 'p'][(j + 2 + (k >> 3)) % 7]); }
+  PHX.clear(); drawPhoenix(PHX, 64, 24, t); const [x, y] = phoenixAt(ph);
+  for (let j = 0; j < PHX.h; j++) for (let i = 0; i < PHX.w; i++) { const c = PHX.d[j * PHX.w + i]; if (c !== 255) FX.r(Math.round(x + (i - 64) * 2), Math.round(y + (j - 24) * 2), 2, 2, c); }
+}   // left to right across the sky, in an arc
+function drawPhoenix(P, x, y, t) {                                 // a firebird in many colours: flapping wings, a crest, a long tail of plumes
+  const flap = Math.sin(t * 9), X = Math.round(x), Y = Math.round(y);
+  for (let k = 0; k < 26; k++) { const tx = X - 6 - k, ty = Y + 1 + Math.round(Math.sin(k * .35 + t * 5) * (k / 8)); for (let j = -1; j <= 1; j++) P.p(tx, ty + j * (1 + (k >> 3)), ['r', 'o', 'y', 'c', 'v', 'p'][(k >> 2) % 6]); }
+  for (const s of [-1, 1]) for (let k = 0; k < 16; k++) { const wx = X - 2 + k * .9 * (s < 0 ? -.4 : .55), wy = Y - s * flap * k * .9 - (s < 0 ? k * .5 : 0); for (let j = 0; j < 4 - (k >> 2); j++) P.p(wx - j, wy + j * s, ['y', 'o', 'r', 'p', 'v', 'c'][(k + j) % 6]); }
+  P.r(X - 5, Y - 2, 8, 4, 'o'); P.r(X - 4, Y - 2, 6, 2, 'y'); P.r(X + 2, Y - 4, 4, 4, 'o'); P.p(X + 4, Y - 3, 'q'); P.p(X + 6, Y - 3, 'y'); P.p(X + 7, Y - 3, 'f');
+  for (let k = 0; k < 4; k++) P.p(X + 1 + k, Y - 5 - (k % 2), ['r', 'y', 'c', 'p'][k]);
+}
+function drawFire(t, S) { const P = FIREPIX.clear(), W = P.w, H = P.h, pw = S.fire;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = (x - W / 2 + .5) / (W / 2), v = 1 - y / H, n = vn(x * .45, y * .35 + t * 9, 3) * .6 + vn(x * .9, y * .8 + t * 14, 4) * .4, heat = pw * (1.15 - Math.abs(u) * 1.1 - v * 1.05) + (n - .5) * .9;
+    if (heat > .62) P.p(x, y, 'F'); else if (heat > .42) P.p(x, y, 'f'); else if (heat > .2) P.p(x, y, 'O'); else if (heat > .05 + bay(x, y) * .12) P.p(x, y, 'D'); }
+  P.r(3, H - 3, 14, 2, 'e'); P.r(5, H - 2, 10, 2, 'E'); P.flush(); }
+function mountains() { const P = new Pix(380, 110); for (let x = 0; x < P.w; x++) { const top = 30 + vn(x * .02, 0, 21) * 50 + vn(x * .07, 1, 22) * 12; for (let y = Math.round(top); y < P.h; y++) P.p(x, y, y < top + 2 ? 'N' : y > P.h - 25 && bay(x, y) < (y - P.h + 25) / 25 ? 'q' : 'M'); } return P.flush(); }
+function pine(size) { const H = [30, 42, 56][size], Wd = [16, 22, 28][size], P = new Pix(Wd + 4, H + 2), X = (Wd + 4) >> 1; P.r(X - 1, H - 5, 3, 6, 'e'); const tiers = [4, 5, 6][size];
+  for (let k = 0; k < tiers; k++) { const yb = H - 4 - k * ((H - 8) / tiers), w = (Wd / 2) * (1 - k / (tiers + .5)), th = (H - 8) / tiers + 4; for (let j = 0; j < th; j++) { const hw = (j / th) * w; for (let q = -hw; q <= hw; q++) P.p(X + q, yb - th + j, q > hw * .25 ? 'g' : j < 2 ? 'l' : 'G'); } } return P.flush(); }
+function ground() {                                                // 26 x 22 units: dark grass in big soft patches, a dirt clearing round the fire, firelight on it
+  const P = new Pix(416, 352), wx = i => -13 + i / 16, wz = j => 9 - j / 16;
+  for (let j = 0; j < P.h; j++) for (let i = 0; i < P.w; i++) { const x = wx(i), z = wz(j), d = Math.hypot(x / 1.3, z), v = vn(x * .3, z * .3, 31) * .7 + vn(x * .8, z * .8, 32) * .3 + bay(i, j) * .06;
+    let c = v > .62 ? 'l' : v > .38 ? 'G' : 'g'; if (d < 3.1 + vn(x, z, 33) * .4) c = v > .5 ? 'E' : 'e'; if (d < 2.4 && bay(i, j) < (2.4 - d) / 3) c = 'D'; if (d < .7) c = 'q';
+    P.p(i, j, c); }
+  return P.flush();
+}
+
+// =================================================================== three.js: ortho camera, billboards with planar shadows away from the fire, palette pass
+const gl = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, alpha: false }); gl.setPixelRatio(1); gl.setSize(IW, IH, false);
+const out = document.getElementById('out'), octx = out.getContext('2d');
+const scene = new THREE.Scene(); scene.background = new THREE.Color(SP.q);
+const camera = new THREE.OrthographicCamera(-IW / PPU / 2, IW / PPU / 2, IH / PPU / 2, -IH / PPU / 2, .1, 400);
+const rt = new THREE.WebGLRenderTarget(IW, IH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+// the camp shots are framed closer without breaking the pixel grid: 135x240 internal, x8 (as in throne.html)
+const NW = 135, NH = 240, rtN = new THREE.WebGLRenderTarget(NW, NH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+const ALL = [...SPK.map(k => SP[k]), ...PALETTE], PALN = ALL.length, v3 = h => { const n = parseInt(h.slice(1), 16); return new THREE.Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+const post = new THREE.ShaderMaterial({
+  uniforms: { tA: { value: rt.texture }, dim: { value: 0 }, night: { value: v3(SP.q) }, pal: { value: ALL.map(v3) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `uniform sampler2D tA; uniform float dim; uniform vec3 night; uniform vec3 pal[${PALN}]; varying vec2 vUv;
+    float bayer4(vec2 p){ int x = int(mod(p.x, 4.)), y = int(mod(p.y, 4.)); int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); return (float(m[y * 4 + x]) + .5) / 16.; }
+    vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+    void main(){ vec3 c = toSRGB(texture2D(tA, vUv).rgb); float best = 1e9; vec3 bc = c;
+      for (int i = 0; i < ${PALN}; i++) { vec3 d = c - pal[i]; float e = dot(d * d, vec3(.3, .59, .11)); if (e < best) { best = e; bc = pal[i]; } }
+      if (bayer4(floor(gl_FragCoord.xy)) < dim) bc = night; gl_FragColor = vec4(bc, 1.); }`, depthTest: false, depthWrite: false });
+const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
+const SPRITES = [];
+function billboard(tex, w, h, ax, ay, o = {}) {
+  const ppu = o.ppu || PPU, geo = new THREE.PlaneGeometry(w / ppu, h / ppu); geo.translate((w / 2 - (ax + .5)) / ppu, (h / 2 - (h - 1 - ay)) / ppu, 0);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, depthWrite: false }), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh);
+  let shadow = null; if (o.shadow) { shadow = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, alphaTest: .5, color: SP.q, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })); shadow.matrixAutoUpdate = false; shadow.renderOrder = 2; shadow.frustumCulled = false; scene.add(shadow); }
+  const s = { mesh, mat, shadow, x: 0, y: 0, z: 0, layer: o.layer || 0, bias: o.bias || 0,
+    place(x, y, z) { this.x = x; this.y = y; this.z = z; mesh.position.set(x, y, z);
+      if (shadow) { const dx = x - FIRE.x, dz = z - FIRE.z, az = Math.atan2(-dx, -dz), el = rad(22), L = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));   // lit by the fire: the shadow points away from it
+        const SH = new THREE.Matrix4().set(1, -L.x / L.y, 0, 0, 0, 0, 0, .012, 0, -L.z / L.y, 1, 0, 0, 0, 0, 1), m = new THREE.Matrix4().makeRotationY(az); m.setPosition(x, 0, z); shadow.matrix.multiplyMatrices(SH, m); } return this; },
+    show(v) { mesh.visible = v; if (shadow) shadow.visible = v; return this; }, setMap(t) { if (mat.map !== t) { mat.map = t; if (shadow) shadow.material.map = t; } return this; } };
+  SPRITES.push(s); return s;
+}
+SKY.texture(); const sky = billboard(SKY.tex, SKY.w, SKY.h, SKY.w >> 1, SKY.h - 1, { layer: -3 }).place(0, -6, -40);
+const mt = mountains(); billboard(mt.texture(), mt.w, mt.h, mt.w >> 1, mt.h - 1, { layer: -2 }).place(0, -1.2, -24);
+const gr = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), new THREE.MeshBasicMaterial({ map: ground().texture() })); gr.rotation.x = -Math.PI / 2; gr.position.set(0, 0, 9 - 11); gr.renderOrder = 1; scene.add(gr);
+const PINEP = [pine(0), pine(1), pine(2)]; for (const [x, z, s] of PINES) billboard(PINEP[s].texture(), PINEP[s].w, PINEP[s].h, PINEP[s].w >> 1, PINEP[s].h - 1).place(x, 0, z);
+FIREPIX.texture(); const fire = billboard(FIREPIX.tex, 20, 28, 10, 27).place(0, 0, 0);
+const people = PARTY.map(P => { const c = CH[P.k];
+  return { P, glow: billboard(c.glowUp[0].tex, c.glowUp[0].L.w, c.glowUp[0].L.h, SX + 2, SFY + 2, { bias: -.001 }), body: billboard(c.up.tex, c.up.L.w, c.up.L.h, SX, SFY, { shadow: true }) }; });
+const mageHD = { glow: billboard(MAGE_HD_GLOW[0].tex, MAGE_HD_GLOW[0].L.w, MAGE_HD_GLOW[0].L.h, SX * 2 + 3, SFY * 2 + 4, { ppu: PPU * 2, bias: -.001 }), body: billboard(MAGE_HD.tex, MAGE_HD.L.w, MAGE_HD.L.h, SX * 2, SFY * 2 + 1, { ppu: PPU * 2 }) };
+
+// =================================================================== the story at time t
+function story(t) {
+  const S = { t };
+  S.yaw = ORBIT * Math.sin(TAU * t / DURATION);
+  S.vivid = seg(t, T.vivid[0], T.vivid[0] + 3) * (.7 + .3 * Math.sin(t * 1.3));
+  S.fire = 1 - seg(t, 4, 8) * .3 + .08 * Math.sin(t * 7);
+  S.glowCol = t < T.phoenix[0] + .4 ? 0 : 1 + cyc(t * 4, 4);       // warm firelight, then the phoenix's colours
+  S.close = (t >= T.close[0] && t < T.close[1]) || (t >= T.close2[0] && t < T.close2[1]);
+  S.sky = t >= T.skyShot[0] && t < T.skyShot[1];
+  S.dim = Math.max(1 - seg(t, 0, .35), seg(t, T.cta[0], T.cta[0] + .6) * .55);
+  return S;
+}
+
+// =================================================================== overlay text (3x5 capitals from pixel.js; ^ before a letter = acute accent, ¿¡ drawn turned)
+const FX = new Pix(IW, IH);
+function txt(x, y, str, col, o = {}) {
+  const sc = o.scale || 1, chars = []; let acc = false; for (const ch of str) { if (ch === '^') { acc = true; continue; } chars.push({ ch, acc }); acc = false; }
+  const n = o.n ?? chars.length, w = chars.length * 4 * sc - sc, x0 = Math.round(o.align === 'center' ? x - w / 2 : x);
+  const put = (px, py, c) => FX.r(px, py, sc, sc, c);
+  const glyph = (i, ox, oy, c) => { const { ch, acc } = chars[i], X = x0 + i * 4 * sc + ox, Y = y + oy;
+    if (ch === '¿' || ch === '¡') { const g = Pixel.FONT[ch === '¿' ? '?' : '!']; g.forEach((bits, r) => { for (let k = 0; k < 3; k++) if (bits & (4 >> k)) put(X + (2 - k) * sc, Y + (4 - r) * sc, c); }); return; }
+    const g = Pixel.FONT[ch]; if (g) g.forEach((bits, r) => { for (let k = 0; k < 3; k++) if (bits & (4 >> k)) put(X + k * sc, Y + r * sc, c); });
+    if (acc) { put(X + 2 * sc, Y - 3 * sc, c); put(X + sc, Y - 2 * sc, c); } };
+  for (let i = 0; i < Math.min(n, chars.length); i++) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) glyph(i, dx, dy, 'q');
+  for (let i = 0; i < Math.min(n, chars.length); i++) glyph(i, 0, 0, col);
+}
+function bubble(cx, y, lines, n, sc = 1) {                         // a speech bubble (white, dark outline) with typed lines, tail down
+  const w = Math.max(...lines.map(s => s.replace(/\^/g, '').length)) * 4 * sc + 6 + sc, h = lines.length * 7 * sc + 4 + sc, x0 = Math.round(cx - w / 2);
+  FX.r(x0 - 1, y - 1, w + 2, h + 2, 'q'); FX.r(x0, y, w, h, 'w'); for (let k = 0; k < 4; k++) FX.r(cx - 2 + k, y + h + k, 4 - k * 1, 1, k === 3 ? 'q' : 'w');
+  let left = n; lines.forEach((s, i) => { const len = s.replace(/\^/g, '').length; if (left > 0) txt(x0 + 4, y + 3 + i * 7 * sc, s, 'q', { n: left, scale: sc }); left -= len; });
+}
+const toScreen = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [Math.round((v.x + 1) / 2 * IW), Math.round((1 - v.y) / 2 * IH)]; };   // NDC -> the 180x320 overlay, whatever the render size
+
+// =================================================================== frame
+function draw(t) {
+  const S = story(t), yaw = rad(S.yaw), pitch = rad(PITCH);
+  drawSky(t, S); drawFire(t, S);
+  const zoom = S.close ? 2 : 1;
+  people.forEach(({ P, glow, body }) => { const c = CH[P.k], asleep = P.sleep !== undefined && t >= P.sleep, bob = !asleep && t < T.sleep[0] ? cyc(t * 3 + P.x, 2) * .04 : 0;
+    body.setMap((asleep ? c.asleep : c.up).tex); glow.setMap((asleep ? c.glowAsleep : c.glowUp)[S.glowCol].tex);
+    const hide = P.k === 'mage' && S.close; body.show(!hide); glow.show(!hide && (S.glowCol > 0 || cyc(t * 6 + P.x * 3, 3) > 0));
+    const geoChange = asleep !== body.asleep; if (geoChange) { body.asleep = asleep; const L = (asleep ? c.asleep : c.up).L, ax = asleep ? L.w >> 1 : SX, ay = L.h - 1;   // new shape: rebuild the quads
+      for (const [m, g, gx, gy] of [[body, L, ax, ay], [glow, (asleep ? c.glowAsleep : c.glowUp)[0].L, ax + 2, ay + 2]]) { const geo = new THREE.PlaneGeometry(g.w / PPU, g.h / PPU); geo.translate((g.w / 2 - (gx + .5)) / PPU, (g.h / 2 - (g.h - 1 - gy)) / PPU, 0); m.mesh.geometry = geo; if (m.shadow) m.shadow.geometry = geo; } }
+    body.place(P.x, bob, P.z); glow.place(P.x, bob, P.z); });
+  const M = PARTY.find(p => p.k === 'mage'); mageHD.body.show(S.close); mageHD.glow.show(S.close); mageHD.body.place(M.x, 0, M.z); mageHD.glow.place(M.x, 0, M.z); mageHD.glow.setMap(MAGE_HD_GLOW[S.glowCol].tex);
+  for (const s of SPRITES) { s.mesh.rotation.set(-pitch, yaw, 0, 'YXZ'); if (s.shadow) s.place(s.x, s.y, s.z); }
+  const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  [...SPRITES].sort((a, b) => (a.layer - b.layer) || ((a.x * dir.x + a.z * dir.z) - (b.x * dir.x + b.z * dir.z)) || (a.bias - b.bias)).forEach((s, i) => s.mesh.renderOrder = 10 + i);
+  // camera: the fire; the mage close up; tilted up to the sky while the phoenix passes
+  const skyUp = S.sky ? ease(seg(t, T.skyShot[0], T.skyShot[0] + 1)) * (1 - seg(t, T.skyShot[1] - 1, T.skyShot[1])) : 0;
+  const target = S.close ? new THREE.Vector3(M.x, 2.0, M.z) : new THREE.Vector3(0, 2.4 + skyUp * 12.5, -.6 - skyUp * 2);
+  const near = !S.close, vw = near ? NW : IW, vh = near ? NH : IH, RT_ = near ? rtN : rt;
+  if (camera.zoom !== zoom || camera.right !== vw / PPU / 2) { camera.zoom = zoom; camera.left = -vw / PPU / 2; camera.right = vw / PPU / 2; camera.top = vh / PPU / 2; camera.bottom = -vh / PPU / 2; camera.updateProjectionMatrix(); }
+  camera.position.copy(target).addScaledVector(dir, 120); camera.lookAt(target); camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2), px = 1 / PPU / zoom;
+  const cr = camera.position.dot(right), cu = camera.position.dot(up), cf = camera.position.dot(fwd);
+  camera.position.copy(right.multiplyScalar(Math.round(cr / px) * px)).add(up.multiplyScalar(Math.round(cu / px) * px)).add(fwd.multiplyScalar(cf)); camera.updateMatrixWorld();
+  gl.setRenderTarget(RT_); gl.render(scene, camera); post.uniforms.tA.value = RT_.texture; post.uniforms.dim.value = S.dim; gl.setRenderTarget(null);
+  octx.imageSmoothingEnabled = false;
+  if (near) { gl.setViewport(0, 0, NW, NH); gl.render(postScene, postCam); gl.setViewport(0, 0, IW, IH); octx.drawImage(gl.domElement, 0, IH - NH, NW, NH, 0, 0, OUT_W, OUT_H); }
+  else { gl.render(postScene, postCam); octx.drawImage(gl.domElement, 0, 0, IW, IH, 0, 0, OUT_W, OUT_H); }
+  // the overlay: sparks, Zzz, the words
+  FX.clear();
+  if (!S.sky) for (let i = 0; i < 16; i++) { const p = ((t * .45 + hsh(i, 1, 61)) % 1), [fx, fy] = toScreen(Math.sin(i * 2.3 + t) * .3 * p, .6 + p * 3.2, 0); if (bay(i, i * 3) > p) FX.p(fx, fy, p < .4 ? 'f' : 'O'); }
+  if (S.sky) phoenixFX(t);
+  if (!S.close && !S.sky) PARTY.forEach(P => { if (P.sleep === undefined || t < P.sleep + .5 || t >= T.cta[0]) return; const [x, y] = toScreen(P.x + .4, 1.1, P.z); for (let k = 0; k < 3; k++) { const p = ((t * .5 + k / 3 + P.x) % 1); if (p < .9) txt(x + p * 8, y - p * 14, 'Z', p > .5 ? 's' : 'w'); } });
+  if (t < T.hook[1]) { const a = seg(t, .2, .9); txt(IW / 2, 34, 'LA NOCHE ANTES', 'y', { scale: 2, align: 'center', n: Math.ceil(14 * a) }); txt(IW / 2, 50, 'DE LA AVENTURA...', 'y', { scale: 2, align: 'center', n: Math.ceil(17 * seg(t, .8, 1.6)) }); }
+  if (t >= T.thought[0] && t < T.thought[1]) { const lines = ['SIENTO QUE UNA', 'GRAN AVENTURA', 'COMIENZA...'], n = Math.ceil(38 * seg(t, T.thought[0], T.thought[0] + 1.4)); bubble(IW / 2, 40, lines, n, 2); }
+  if (t >= T.close2[0] + .4 && t < T.close2[1]) txt(IW / 2, 40, '¡WOW!', 'y', { scale: 3, align: 'center' });
+  if (t >= T.cta[0]) { const a = seg(t, T.cta[0] + .2, T.cta[0] + 1); txt(IW / 2, 110, '¿QU^E SIGNIFICA', 'w', { scale: 2, align: 'center', n: Math.ceil(14 * a) }); txt(IW / 2, 136, 'EL F^ENIX?', 'y', { scale: 3, align: 'center', n: Math.ceil(9 * seg(t, T.cta[0] + .8, T.cta[0] + 1.4)) });
+    if (t >= T.cta[0] + 1.6) { FX.r(36, 176, 108, 22, 'q'); FX.r(37, 177, 106, 20, cyc(t * 2, 2) ? 'P' : 'V'); txt(IW / 2, 183, 'COM^ENTALO', 'w', { scale: 2, align: 'center' }); } }
+  FX.flush(); octx.drawImage(FX.c, 0, 0, IW, IH, 0, 0, OUT_W, OUT_H);
+}
+
+// =================================================================== sound effects only
+function sfx(ac, out) {
+  let a = 71; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = r() * 2 - 1;
+  const noise = (t, dur, f0, f1, g, type = 'bandpass', q = 1) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = nb; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); v.gain.setValueAtTime(.0001, t); v.gain.linearRampToValueAtTime(g, t + Math.min(.04, dur * .3)); v.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(f).connect(v).connect(out); s.start(t, r() * 1.5); s.stop(t + dur + .05); };
+  const tone = (t, dur, f0, f1, g, type = 'triangle') => { const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); v.gain.setValueAtTime(.0001, t); v.gain.linearRampToValueAtTime(g, t + .01); v.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(v).connect(out); o.start(t); o.stop(t + dur + .05); };
+  { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = nb; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1600; f.Q.value = .5; v.gain.value = .02; s.connect(f).connect(v).connect(out); s.start(0); s.stop(DURATION); }   // the fire's roar
+  for (let t = .1; t < DURATION - .1; t += .06 + r() * .22) noise(t, .03, 2200 + r() * 2500, 1300, .03 + r() * .03, 'bandpass', 4);   // crackles
+  for (let t = .4; t < DURATION; t += .65 + r() * .2) if (r() > .3) for (let k = 0; k < 3; k++) tone(t + k * .055, .035, 4300, 4300, .012, 'square');   // crickets
+  for (let k = 0; k < 14; k++) tone(.2 + k * .05, .03, 1500 + (k % 3) * 120, 1300, .03, 'square');                       // the hook typed
+  PARTY.forEach(P => { if (P.sleep === undefined) return; noise(P.sleep, .35, 500, 200, .06, 'lowpass'); for (let t = P.sleep + 1.2; t < T.cta[0]; t += 2.6) { noise(t, .9, 180, 120, .025, 'lowpass', 2); tone(t + .1, .8, 70 + P.x * 4, 60, .02, 'sine'); } });   // lying down, snoring
+  for (let k = 0; k < 39; k += 2) tone(T.thought[0] + k * (1.4 / 39), .03, 700, 620, .035, 'square');
+  for (let t = T.phoenix[0]; t < T.phoenix[1]; t += .32) noise(t, .25, 300, 1400, .06, 'bandpass', 1.2);                  // wing beats
+  [[T.phoenix[0] + .8, 1], [T.phoenix[0] + 3.2, 1.2]].forEach(([t, p]) => { tone(t, .5, 1200 * p, 2600 * p, .06); tone(t + .45, .7, 2400 * p, 1500 * p, .05); });   // its cry
+  for (let t = T.phoenix[0]; t < T.phoenix[1] + 2; t += .09) tone(t, .5, 2000 + r() * 3000, 2000 + r() * 3000, .008, 'sine');   // the trail glitters
+  [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(T.vivid[0] + i * .1, 1.4, f, f, .03));                             // the night lights up
+  tone(T.close2[0] + .4, .3, 600, 1200, .04, 'square');
+  [523, 659, 784].forEach((f, i) => tone(T.cta[0] + i * .12, .5, f, f, .04)); for (let k = 0; k < 14; k++) tone(T.cta[0] + .2 + k * .06, .03, 1500, 1300, .025, 'square');
+}
+function encodeWav(ab) { const ch = ab.numberOfChannels, sr = ab.sampleRate, n = ab.length, buf = new ArrayBuffer(44 + n * ch * 2), v = new DataView(buf), ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, n * ch * 2, true);
+  const d = Array.from({ length: ch }, (_, c) => ab.getChannelData(c)); let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const x = Math.max(-1, Math.min(1, d[c][i])); v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7FFF, true); o += 2; }
+  const bytes = new Uint8Array(buf); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+window.__renderAudio = async () => { const sr = 48000, ac = new OfflineAudioContext(2, Math.ceil(sr * DURATION), sr), m = ac.createGain(), c = ac.createDynamicsCompressor(); m.gain.value = 2.4; c.threshold.value = -16; c.ratio.value = 3; m.connect(c).connect(ac.destination); sfx(ac, m); return encodeWav(await ac.startRendering()); };
+
+// =================================================================== boot
+const params = new URLSearchParams(location.search), RENDER = params.has('render');
+if (RENDER) document.body.classList.add('render');
+window.__meta = { W: OUT_W, H: OUT_H, FPS, DURATION }; window.__draw = t => draw(t); window.__ready = true;
+if (RENDER) draw(+params.get('t') || 0);
+else { const ui = id => document.getElementById(id); let playing = true, base = 0, t0 = performance.now();
+  const now = () => playing ? (base + (performance.now() - t0) / 1000) % DURATION : base;
+  ui('play').onclick = () => { base = now(); playing = !playing; t0 = performance.now(); };
+  ui('time').oninput = () => { base = +ui('time').value / 10; t0 = performance.now(); if (playing) ui('play').click(); };
+  (function loop() { const t = now(); draw(t); ui('time').value = Math.round(t * 10); ui('timeV').textContent = t.toFixed(1) + ' s'; requestAnimationFrame(loop); })(); }
+</script>
+</body></html>
