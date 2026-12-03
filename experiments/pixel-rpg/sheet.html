@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hoja de modelos · pixel-rpg</title>
+<style>html,body{margin:0;background:#000}canvas{display:block;image-rendering:pixelated;width:540px;height:960px}</style>
+</head><body><canvas id="out" width="1080" height="1920"></canvas>
+<script src="rpg.js"></script><script src="figures.js"></script>
+<script>
+// Model sheet: every party pose, the two portraits, the Scorpion King, the memory figures (in 4 shades) and the font
+const fb = new FB(), out = makeOut(document.getElementById('out'));
+fb.clear(C.night);
+const kinds = ['archer', 'mage', 'hero', 'ronin', 'lyra', 'knight'];
+kinds.forEach((k, i) => { fb.blit(mkFig(k, 'idle', 0), 2 + i * 29, 2); fb.blit(mkFig(k, 'idle', 1), 2 + i * 29, 38); fb.blit(mkFig(k, 'kneel', 0), 2 + i * 29, 74); });
+fb.blit(mkFig('ronin', 'cast', 0), 2, 110);
+['calm', 'sad', 'resolve'].forEach((e, i) => fb.blit(portraitRonin(e), 30 + i * 36, 112));
+fb.blit(drawScorpion(fb, { claw: 1 }), 0, 60 + 0);
+const m = new FB(90, 60); m.clear(GW); memMother(m, 30, 50, 0); memChild(m, 62, 50, 0); pendant(m, 51, 28 + 0);
+fb.blit2x(m, 0, 200);
+text(fb, '¡Solo queda RŌNIN! ¿Qué?', 4, 150, C.white, C.ink);
+text(fb, 'Síáéíóúñ ÁÉÍÓÚÑ 0123456789', 4, 162, C.white, C.ink);
+window.__ready = true; window.__meta = { DURATION: 1 };
+window.__draw = () => { out.present(fb, LUT.full); out.show(); };
+__draw(0);
+</script></body></html>

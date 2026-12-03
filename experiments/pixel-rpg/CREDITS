@@ -1,0 +1,19 @@
+El desierto — Pixel Quest Adventure · créditos y licencias
+
+ORIGINAL (hecho para esta escena, en código)
+- Todo el pixel art: el grupo de espaldas (arquero, mago, héroe, rōnin, Lyra, caballero), los retratos del rōnin,
+  el Rey Escorpión, el patio del recuerdo con la madre y el niño, el desierto, el mapa del mundo, el colgante y el
+  fragmento de la Luna Roja (figures.js, desierto.js). Personajes del canon de Pixel Quest Adventure.
+- Efectos de sonido: sintetizados con Web Audio (desierto.js). No hay música.
+
+MOTOR
+- rpg.js está adaptado del motor de la demo «16-bit Pixel RPG» de Lemo-Opuscar (px.js, font.js, ui.js),
+  github.com/lemomo-ai/lemo-opuscar, licencia MIT, Copyright (c) 2026 SecondFirst Pty Ltd, trading as LemoLab.
+  Texto completo en LICENSE-lemo-opuscar-engine. La fuente pixel es la de esa demo, con glifos añadidos para el
+  español (á é í ó ú ñ ¡ ¿ Á É Í Ó Ú Ñ Ō).
+- La guía de estilo (STYLE.md / DEMO.md, CC BY-NC 4.0) se usó como referencia de dirección; no se copia aquí.
+
+PALETA
+- ENDESGA 32 de ENDESGA (paleta pública, lospec.com/palette-list/endesga-32), usada como lista de colores.
+
+No se usan imágenes, fuentes, muestras ni grabaciones de terceros.

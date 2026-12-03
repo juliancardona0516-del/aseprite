@@ -57,11 +57,13 @@ Los cinco aventureros juntos son "el grupo" (escena de la fogata y la tortuga, e
 | 15c | La ruta a la Luna Roja | Gancho en el segundo 0 (portal + pregunta), el grupo con el rōnin traza la ruta: mapa con 4 aldeas (desierto, laguna, gran imperio, montes nevados de los elfos, donde está la llave para pasar a la dimensión de la luna roja) | Llamada a la acción: «¿QUÉ ALDEA VISITARÍAS PRIMERO? COMENTA 1, 2, 3 O 4» |
 | 16 | La canción de Lyra (2.5D, bucle de 15 s) | Playa al atardecer: cielo ámbar, banda de nubes carbón, rayos sobre el mar, arena mojada; Lyra canta en la orilla con aura, notas y motas en tonos fríos; destello en la nota alta | «Ley Multiversal #1: Ama aquellos lugares que sacan lo mejor de ti» (sale durante el video) |
 | 17 | La noche del fénix (2.5D) | El grupo con el rōnin en una fogata; se duermen, el mago queda despierto y un fénix de muchos colores cruza el cielo y llena la noche de color. Sin diálogos; luz ambiental diferencial (aura de la fogata y del fénix calculada por píxel) | Transición del libro: «Un viaje se vive 3 veces: cuando lo soñamos, cuando lo vivimos y cuando lo recordamos» — Anónimo |
+| 18 | El desierto (estilo pixel-rpg) | Aldea 1/4. Combate perdido: el Rey Escorpión deja a 5 en KO, solo queda el rōnin con HP 1; el menú duda sobre el colgante, la paleta colapsa y aparece un recuerdo en 4 tonos (la madre le da el colgante: «Si un día te pierdes, busca su luz.»); corte por el azul protegido, «Madre... guíame.», el color vuelve desde el colgante, sube de nivel, LUZ DEL ROMBO, victoria, FRAGMENTO DE LUNA ROJA (1/4), mapa y partida guardada | «¿A qué aldea vamos ahora?» 2 Laguna / 3 Imperio / 4 Montes élficos, «¡Comenta 2, 3 o 4!», CONTINUARÁ... |
 
 Dónde está cada una en el repo:
 - Escenas 2–9, 14 y 15 (Canvas 2D): `experiments/pixel-quest/` (`journey`, `twist`, `dance`, `fish`, `moon`, `tavern`, `refl`,
   `turtle`, `pendant`, `kingdom`, `kingdom2`, `route`). Comparten `journey.js` (personajes y escenarios) y el runtime de motion-kit (`pixel.js`, `chip.js`).
 - Escenas 10–13, 16 y 17 (2.5D, three.js): `experiments/spike-25d/` (`index`, `wakayama`, `aurora`, `throne`, `lyra`, `phoenix`).
+- Escena 18 (estilo pixel-rpg de Lemo-Opuscar, 180×320 indexado): `experiments/pixel-rpg/` (`desierto`, `build.sh`).
 - La escena 1 (relojes) no se conservó.
 - Renders en solitario de cada personaje (PNG nativo, ampliado y ficha): `experiments/characters/png/`, regenerables con
   `node experiments/characters/export.cjs`.
