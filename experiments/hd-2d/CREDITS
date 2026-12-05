@@ -1,0 +1,21 @@
+Rumbo al desierto — Pixel Quest Adventure · créditos y licencias
+
+ORIGINAL (hecho para esta escena, en código)
+- Las monturas: el gólem de piedra, las cabras aladas de tres cuernos y el hipopótamo kappa (art.js); los
+  escenarios del bosque, los riscos, el río y el desierto (forest.js, cliffs.js, river.js, desert.js); textos y
+  línea de tiempo (story.js, ui.js); efectos de sonido sintetizados con Web Audio (audio.js). No hay música.
+- El grupo usa los sprites del canon de Pixel Quest Adventure (experiments/characters/png).
+
+MOTOR
+- lib/px.js, lib/post_ts.js, lib/fx.js, lib/lib.js, lib/kit.js y lib/forest_art.js están copiados de la biblioteca
+  Lemo-Opuscar (estilo «2.5D Pixel Art»), github.com/lemomo-ai/lemo-opuscar, licencia MIT,
+  Copyright (c) 2026 SecondFirst Pty Ltd, trading as LemoLab. Texto completo en LICENSE-lemo-opuscar-engine.
+- La guía de estilo (STYLE.md / DEMO.md) se usó como referencia de dirección; no se copia aquí.
+- three.js 0.160.0 (MIT), cargado por importmap.
+
+FUENTES (SIL Open Font License 1.1; woff2 de Google Fonts, licencias en fonts/)
+- Cinzel — The Cinzel Project Authors (Natanael Gama): fonts/h0.woff2, fonts/h1.woff2, fonts/OFL-Cinzel.txt
+- Cormorant Garamond — The Cormorant Project Authors (Christian Thalmann): fonts/h2–h4.woff2,
+  fonts/OFL-CormorantGaramond.txt
+
+No se usan imágenes, modelos 3D, muestras ni grabaciones de terceros.
