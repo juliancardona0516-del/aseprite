@@ -73,6 +73,11 @@ def main(out, hits_path, voice=None):
     if voice:
         v = load(voice)
         v *= db(-3) / np.max(np.abs(v))
+        # trim leading silence so the first word lands on 0.40 s (keep 10 ms pre-roll, 5 ms fade-in)
+        k = max(0, int(np.argmax(np.abs(v) > 0.05)) - int(0.010 * SR))
+        v = v[k:].copy()
+        f = int(0.005 * SR); v[:f] *= np.linspace(0, 1, f)
+        print("trimmed %.3f s of leading silence" % (k / SR))
         i0 = int(0.4 * SR)
         if i0 + len(v) > N:
             raise SystemExit("voice longer than the loop: %.2f s" % (len(v) / SR))
