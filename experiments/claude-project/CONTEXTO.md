@@ -59,13 +59,15 @@ Los cinco aventureros juntos son "el grupo" (escena de la fogata y la tortuga, e
 | 17 | La noche del fénix (2.5D) | El grupo con el rōnin en una fogata; se duermen, el mago queda despierto y un fénix de muchos colores cruza el cielo y llena la noche de color. Sin diálogos; luz ambiental diferencial (aura de la fogata y del fénix calculada por píxel) | Transición del libro: «Un viaje se vive 3 veces: cuando lo soñamos, cuando lo vivimos y cuando lo recordamos» — Anónimo |
 | 18 | El desierto (estilo pixel-rpg) | Aldea 1/4. Combate perdido: el Rey Escorpión deja a 5 en KO, solo queda el rōnin con HP 1; el menú duda sobre el colgante, la paleta colapsa y aparece un recuerdo en 4 tonos (la madre le da el colgante: «Si un día te pierdes, busca su luz.»); corte por el azul protegido, «Madre... guíame.», el color vuelve desde el colgante, sube de nivel, LUZ DEL ROMBO, victoria, FRAGMENTO DE LUNA ROJA (1/4), mapa y partida guardada | «¿A qué aldea vamos ahora?» 2 Laguna / 3 Imperio / 4 Montes élficos, «¡Comenta 2, 3 o 4!», CONTINUARÁ... |
 | 19 | Rumbo al desierto (estilo 2.5D hd-2d de Lemo-Opuscar) | Viaje hasta la aldea 1/4 con una montura por escenario: bosque nocturno sobre un gólem de piedra con runas y farol; riscos al amanecer sobre seis cabras aladas de tres cuernos; el gran río sobre un hipopótamo turquesa con caparazón y plato de kappa, a toda velocidad; llegada a pie al desierto al atardecer (el hipopótamo se queda en el oasis, las ventanas se encienden) | «PRIMER DESTINO: EL DESIERTO» + «¿Qué montura elegirías? Gólem · Cabra alada · Hipopótamo kappa ¡Comenta!» |
+| 20 | El nido (estilo 2.5D hd-2d de Lemo-Opuscar) | El caballero atrapa al vuelo un nido roto que arrancó el viento de un roble de otoño (hojas naranjas, atardecer vibrante con sol de píxel, montes violetas); lo reconstruye ramita a ramita, lo forra con un mechón de su penacho y los dos petirrojos vuelven a casa; se sienta a su lado y el plano se congela | Transición del libro: «Una casa está hecha de paredes y vigas; un hogar se construye con amor y sueños» — Ralph Waldo Emerson («amor» y «sueños» resaltados) |
 
 Dónde está cada una en el repo:
 - Escenas 2–9, 14 y 15 (Canvas 2D): `experiments/pixel-quest/` (`journey`, `twist`, `dance`, `fish`, `moon`, `tavern`, `refl`,
   `turtle`, `pendant`, `kingdom`, `kingdom2`, `route`). Comparten `journey.js` (personajes y escenarios) y el runtime de motion-kit (`pixel.js`, `chip.js`).
 - Escenas 10–13, 16 y 17 (2.5D, three.js): `experiments/spike-25d/` (`index`, `wakayama`, `aurora`, `throne`, `lyra`, `phoenix`).
 - Escena 18 (estilo pixel-rpg de Lemo-Opuscar, 180×320 indexado): `experiments/pixel-rpg/` (`desierto`, `build.sh`).
-- Escena 19 (estilo 2.5D hd-2d de Lemo-Opuscar, three.js por módulos, se sirve por http): `experiments/hd-2d/` (`viaje`, `build.sh`).
+- Escenas 19 y 20 (estilo 2.5D hd-2d de Lemo-Opuscar, three.js por módulos, se sirve por http): `experiments/hd-2d/`
+  (`viaje` + `build.sh`; `nido` + `build-nido.sh`).
 - La escena 1 (relojes) no se conservó.
 - Renders en solitario de cada personaje (PNG nativo, ampliado y ficha): `experiments/characters/png/`, regenerables con
   `node experiments/characters/export.cjs`.

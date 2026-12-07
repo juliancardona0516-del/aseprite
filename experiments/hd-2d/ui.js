@@ -23,17 +23,17 @@ function wrap(g, s, maxW) {
   return best[1];
 }
 
-export function drawOverlay(g, t) {
-  for (const it of TEXT) {
+export function drawOverlay(g, t, items = TEXT) {
+  for (const it of items) {
     if (t < it.a || t > it.b + 1e-6) continue;
     const a = alphaOf(t, it.a, it.b, it.kind === 'hook' ? 0 : .45, it.kind === 'end' || it.kind === 'cta' ? 0 : .45); if (a <= 0) continue;
     g.save(); g.globalAlpha = a; const rise = it.kind === 'hook' ? 0 : (1 - eo(seg(t, it.a, it.a + .7))) * 18;
     if (it.kind === 'hook') {
-      const s = fit(g, it.main, '700 $ Cinzel', 92, 960); veil(g, 390, 620, .5);
-      g.font = '500 34px Cinzel'; txt(g, it.top, W / 2, 292, { col: GOLD, sp: 12, stroke: 5 });
-      g.font = `700 ${s}px Cinzel`; txt(g, it.main, W / 2, 392, { stroke: 8, blur: 22 });
-      rule(g, 424, 300, 1);
-      g.font = 'italic 500 48px "Cormorant Garamond"'; txt(g, it.sub, W / 2, 490);
+      const s = fit(g, it.main, '700 $ Cinzel', it.size ?? 92, 960), d = (it.y ?? 392) - 392; veil(g, 390 + d, 620, .5);
+      g.font = '500 34px Cinzel'; txt(g, it.top, W / 2, 292 + d - (s - 92) * .5, { col: GOLD, sp: 12, stroke: 5 });
+      g.font = `700 ${s}px Cinzel`; txt(g, it.main, W / 2, 392 + d, { stroke: 8, blur: 22 });
+      rule(g, 424 + d, 300, 1);
+      g.font = 'italic 500 48px "Cormorant Garamond"'; txt(g, it.sub, W / 2, 490 + d);
     } else if (it.kind === 'card') {
       veil(g, 350, 600, .55); g.font = '500 30px Cinzel'; txt(g, 'CAPÍTULO ' + it.n, W / 2, 300 + rise, { col: GOLD, sp: 10, stroke: 5 });
       rule(g, 322 + rise, 220, 1);
