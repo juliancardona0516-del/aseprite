@@ -4,7 +4,7 @@
 Base: the user's photo (assets/roman_nebula.jpg, NASA / Nancy Grace Roman Space Telescope). Every style is
 computed from that photo's own colours and shapes:
   0-2.5 s photo (slow zoom, twinkling stars) -> 2.5 Firefly Pointillism -> 5 Watercolor Brush ->
-  7.5 Chinese Ink Wash (the brightest star is the only red) -> 10 Stained Glass -> 12.5 back to the photo.
+  7.5 Oil Impasto (thick colour strokes along the nebula's currents, lit by a moving light) -> 10 Stained Glass -> 12.5 back to the photo.
 Each change is a wave of light born at the bright star (~630, 690) that runs out to the edges.
 Frame i shows a = (i % 449) * 15 / 449: frame 449 is rendered at a = 0 and is identical to frame 0.
 usage: render_roman.py photo.jpg out.mp4 frames_dir | --still photo.jpg i [i ...]
@@ -187,44 +187,92 @@ def build_watercolor(rng):
     ST.wc = out
 
 
-def build_ink(rng):
-    paper = np.array((0.965, 0.945, 0.900), np.float32)
-    ink = np.array((0.055, 0.055, 0.065), np.float32)
-    g = blur(lum(ST.starless), 2.5)
-    lo, hi = np.percentile(g, 6), np.percentile(g, 99.7)
-    n = np.clip((g - lo) / (hi - lo), 0, 1)
-    fib = pnoise(H, W, 1.0, 5.0, rng)                                          # faint brush fibres
-    out = []
-    for sig, k in ((3.0, 1.0), (8.0, 1.10)):
-        D = blur(n, sig)
-        D = np.clip(D * k, 0, 1) ** 1.5
-        Dq = np.floor(D * 4) / 4
-        D = 0.55 * D + 0.45 * blur(Dq, 4.0)
-        gy, gx = np.gradient(blur(n, 4.0))
-        gm = np.sqrt(gx * gx + gy * gy)
-        stroke = np.clip(gm / np.percentile(gm, 99.0), 0, 1) ** 1.3          # contour strokes on cloud edges
-        wet = np.clip(np.abs(D - blur(D, 6)) * 3.0, 0, 1)
-        D = np.clip(D + 0.55 * stroke * (0.4 + 0.6 * D) + 0.2 * wet + 0.02 * fib * (D > 0.1), 0, 1)
-        img = paper[None, None] - D[..., None] * (paper - ink)[None, None]
-        out.append((img * ST.paper_tex[..., None]).astype(np.float32))
-    # a few ink dots for the main stars
-    for (x, y, v, c) in ST.stars[1:70]:
-        r = 1.0 + 2.5 * min(1.0, v * 2)
-        spr = np.clip(r + 0.5 - np.sqrt(np.add.outer(np.arange(-5, 6) ** 2, np.arange(-5, 6) ** 2)), 0, 1).astype(np.float32) * 0.8
-        for img in out:
-            y0, x0 = y - 5, x - 5
-            if 0 <= y0 and y0 + 11 <= H and 0 <= x0 and x0 + 11 <= W:
-                reg = img[y0:y0 + 11, x0:x0 + 11]
-                reg[:] = reg * (1 - spr[..., None]) + ink * spr[..., None]
-    # the only touch of red: the bright star (vermilion with a bleeding halo)
-    d = ST.dist
-    red = np.array((0.80, 0.12, 0.08), np.float32)
-    halo = np.exp(-(d / 34) ** 2) * 0.45
-    disc = np.clip(15.5 - d, 0, 1)
-    for img in out:
-        img[:] = img * (1 - halo[..., None]) + red * halo[..., None]
-        img[:] = img * (1 - disc[..., None]) + red * disc[..., None]
-    ST.ink = out
+def bilin(img, x, y):
+    x = np.clip(x, 0, W - 1.001)
+    y = np.clip(y, 0, H - 1.001)
+    x0 = x.astype(np.int32)
+    y0 = y.astype(np.int32)
+    fx, fy = x - x0, y - y0
+    if img.ndim == 3:
+        fx, fy = fx[..., None], fy[..., None]
+    a = img[y0, x0] * (1 - fx) + img[y0, x0 + 1] * fx
+    b = img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx
+    return a * (1 - fy) + b * fy
+
+
+def lic(tex, vx, vy, n):
+    """line-integral convolution of tex along the line field (vx, vy), n steps each way (triangle weights)"""
+    acc = tex * float(n + 1)
+    wsum = float(n + 1)
+    for sgn in (1.0, -1.0):
+        x, y = ST.X.copy(), ST.Y.copy()
+        px, py = vx * sgn, vy * sgn
+        for s in range(1, n + 1):
+            x = x + px
+            y = y + py
+            w = float(n + 1 - s)
+            acc = acc + bilin(tex, x, y) * w
+            wsum += w
+            qx, qy = bilin(vx, x, y), bilin(vy, x, y)
+            flip = np.sign(qx * px + qy * py + 1e-6)                  # a line field has no sign: keep going forward
+            qn = np.sqrt(qx * qx + qy * qy) + 1e-6
+            px, py = qx / qn * flip, qy / qn * flip
+    return (acc / wsum).astype(np.float32)
+
+
+def build_oil(src, rng):
+    """Oil impasto: thick, saturated brush strokes that follow the nebula's own currents, lit by a moving light"""
+    L = blur(lum(src), 5.0)
+    gy, gx = np.gradient(L)
+    jxx, jxy, jyy = blur(gx * gx, 14), blur(gx * gy, 14), blur(gy * gy, 14)
+    ang = 0.5 * np.arctan2(2 * jxy, jxx - jyy) + math.pi / 2                    # along the cloud contours
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-9)
+    na = pnoise(H // 4, W // 4, 9, 9, rng) * 1.3
+    na = np.asarray(Image.fromarray(na).resize((W, H), Image.BILINEAR))
+    w = np.clip(coh * 2.2, 0, 1) * np.clip((jxx + jyy) / np.percentile(jxx + jyy, 60), 0, 1)
+    c2 = w * np.cos(2 * ang) + (1 - w) * np.cos(2 * na)                       # blend as double angles
+    s2 = w * np.sin(2 * ang) + (1 - w) * np.sin(2 * na)
+    c2, s2 = blur(c2, 6), blur(s2, 6)
+    th = 0.5 * np.arctan2(s2, c2)
+    vx, vy = np.cos(th).astype(np.float32), np.sin(th).astype(np.float32)
+    # stroke texture: bristle streaks + broader dabs
+    fine = blur(rng.normal(size=(H, W)).astype(np.float32), 0.9)
+    dab = pnoise(H, W, 7, 7, rng)
+    bristle = lic(fine, vx, vy, 9)
+    bristle = bristle / (bristle.std() + 1e-6)
+    dabs = lic(dab, vx, vy, 16)
+    dabs = dabs / (dabs.std() + 1e-6)
+    # pigment: the photo's colours, lifted and saturated; the dark sky becomes deep ultramarine paint
+    col = blur(src, 2.0)
+    lc = lum(col)[..., None]
+    deep = np.array((0.07, 0.08, 0.26), np.float32)
+    col = col * 1.45 + deep * (1 - np.clip(lc * 5, 0, 1))
+    g = lum(col)[..., None]
+    col = np.clip(g + (col - g) * 1.65, 0, 1.25)
+    col = col * (1 + 0.10 * dabs[..., None] + 0.04 * bristle[..., None])
+    col = lic(col, vx, vy, 7)                                                   # the brush drags the colour
+    # thick light-paint dabs for the brightest stars
+    hgt = 0.68 * dabs + 0.32 * bristle
+    for (x, y, v, c) in ST.stars[:90]:
+        r = 2.5 + 7 * min(1.0, v * 2)
+        R = int(r * 1.6) + 2
+        k = np.arange(-R, R + 1, dtype=np.float32)
+        d = np.sqrt(k[:, None] ** 2 + k[None, :] ** 2)
+        blob = np.clip(1 - (d / r) ** 2, 0, 1).astype(np.float32)
+        y0, x0 = y - R, x - R
+        if 0 <= y0 and y0 + 2 * R + 1 <= H and 0 <= x0 and x0 + 2 * R + 1 <= W:
+            sl = (slice(y0, y0 + 2 * R + 1), slice(x0, x0 + 2 * R + 1))
+            lightc = np.clip(c * 0.5 + np.array((0.62, 0.58, 0.48), np.float32), 0, 1.1)
+            col[sl] = col[sl] * (1 - blob[..., None]) + lightc * blob[..., None]
+            hgt[sl] += blob * 2.2
+    canvas = pnoise(H, W, 0.7, 0.7, rng) * 0.25
+    hgt = hgt + canvas
+    hy, hx = np.gradient(blur(hgt, 0.8))
+    s = 1.9
+    nx, ny, nz = -hx * s, -hy * s, np.ones_like(hx)
+    nn = np.sqrt(nx * nx + ny * ny + 1)
+    ST.oil_col = col.astype(np.float32)
+    ST.oil_n = (nx / nn).astype(np.float32), (ny / nn).astype(np.float32), (nz / nn).astype(np.float32)
 
 
 def build_glass(src, rng):
@@ -294,8 +342,16 @@ def style_img(k, a):
         u = float(sm((a - 4.6) / 3.2))
         return ST.wc[0] * (1 - u) + ST.wc[1] * u
     if k == 3:
-        u = float(sm((a - 7.2) / 3.0))
-        return ST.ink[0] * (1 - u) + ST.ink[1] * u
+        phi = -2.4 + 1.3 * (a - 7.5) / 5.0                                    # the light slides across the paint
+        lx, ly, lz = math.cos(phi) * 0.75, math.sin(phi) * 0.75, 0.66
+        hx, hy, hz = lx, ly, lz + 1.0
+        hn = math.sqrt(hx * hx + hy * hy + hz * hz)
+        nx, ny, nz = ST.oil_n
+        dif = nx * lx + ny * ly + nz * lz
+        spec = np.clip((nx * hx + ny * hy + nz * hz) / hn, 0, 1) ** 28
+        img = ST.oil_col * (0.40 + 0.72 * dif)[..., None] + (0.30 * spec)[..., None]
+        img += np.exp(-(ST.dist / 75) ** 2)[..., None] * np.array((1.0, 0.93, 0.75), np.float32) * 0.55
+        return img
     if k == 4:
         rot = 0.22 * a
         rays = (0.5 + 0.5 * np.cos(14 * ST.theta + rot)) ** 5 + 0.6 * (0.5 + 0.5 * np.cos(9 * ST.theta - 0.6 * rot + 1)) ** 7
@@ -324,7 +380,7 @@ def transition(a):
         return k, k, None, 0.0
     e = 1 - (1 - p) ** 2.2
     R = -120 + 1650 * e
-    if k == 4:                                           # ink breaks into glass, cell by cell
+    if k == 4:                                           # the paint breaks into glass, cell by cell
         m = sm((R - ST.cell_dist + 40 * ST.cell_rand) / 50)
     elif k == 5:                                         # the glass dissolves back to the photo
         m = sm((R - ST.dist + 180 * ST.noise_f) / 110)
@@ -341,7 +397,7 @@ def render_scene(a):
         img = style_img(s0, a) * (1 - m[..., None]) + style_img(s1, a) * m[..., None]
         p = (a - T_TR[s1 - 1]) / TR_D
         ring = np.exp(-((ST.dist - R) / 38) ** 2) * (1 - p) ** 0.6
-        col = {1: (1.0, 0.86, 0.55), 2: (1.0, 0.97, 0.92), 3: (1.0, 0.98, 0.95), 4: (0.95, 0.92, 1.0), 5: (1.0, 0.96, 0.88)}[s1]
+        col = {1: (1.0, 0.86, 0.55), 2: (1.0, 0.97, 0.92), 3: (1.0, 0.90, 0.70), 4: (0.95, 0.92, 1.0), 5: (1.0, 0.96, 0.88)}[s1]
         img += ring[..., None] * np.array(col, np.float32) * 0.55
         burst = math.exp(-max(0.0, a - T_TR[s1 - 1]) / 0.25)
         img += np.exp(-(ST.dist / 90) ** 2)[..., None] * np.array(col, np.float32) * 0.6 * burst
@@ -366,7 +422,7 @@ def zoom(img, a):
 PAL = {0: ((1.0, 0.96, 0.90), (0.01, 0.01, 0.05), 0.72),
        1: ((1.0, 0.94, 0.80), (0.02, 0.01, 0.05), 0.74),
        2: ((0.13, 0.11, 0.30), (0.985, 0.96, 0.90), 0.82),
-       3: ((0.05, 0.05, 0.06), (0.975, 0.955, 0.91), 0.84),
+       3: ((1.0, 0.96, 0.86), (0.02, 0.02, 0.07), 0.88),
        4: ((1.0, 0.97, 0.88), (0.03, 0.03, 0.04), 0.80),
        5: ((1.0, 0.96, 0.90), (0.01, 0.01, 0.05), 0.72)}
 
@@ -441,7 +497,7 @@ def init(photo):
                                                             np.exp(-(Yk ** 2) / 0.8) * np.exp(-np.abs(Xk) / 4))).astype(np.float32)
     build_pointillism(src, rng)
     build_watercolor(rng)
-    build_ink(rng)
+    build_oil(src, rng)
     build_glass(src, rng)
     ST.noise_c = [pnoise(H // 4, W // 4, 5, 5, rng) for _ in range(6)]
     ST.noise_c = [np.asarray(Image.fromarray(n).resize((W, H), Image.BILINEAR)) for n in ST.noise_c]
